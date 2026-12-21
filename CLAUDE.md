@@ -1,0 +1,49 @@
+# tag-links — project briefing
+
+Read this first in every new session. Then read `docs/decisions/` before changing anything structural.
+
+## What this is
+A personal, tag-based link manager. The UI is a zoomable mind map: the centre circle is the
+current tag selection, and the ring shows tags that co-occur with it. Click to narrow, click the centre or press Esc to go back.
+Single user, runs locally via docker compose.
+
+## Guiding principle: as little code as possible
+The owner wants to write and maintain as little code as possible.
+- Prefer configuration, SQL and platform features over new code.
+- No new dependencies, frameworks, build steps or ORMs unless a decision record justifies it.
+- Keep the frontend a single `backend/public/index.html` (vanilla JS/CSS).
+- Before adding a feature, consider whether a small change to existing code does it.
+
+## Layout
+- `docker-compose.yml`: postgres → flyway (one-shot migrate) → backend
+- `db/migrations/`: Flyway SQL, `V<n>__<description>.sql`. Never edit an applied migration; add a new one.
+- `backend/src/server.js`: Express 5 REST API + static files
+- `backend/src/validate.js`: all input normalisation (tags lower-cased, spaces→`-`; http/https URLs only)
+- `backend/public/index.html`: the whole UI
+- `docs/decisions/`: decision records (ADRs)
+
+## Run
+`docker compose up -d --build` → http://localhost:3000. More in README.md.
+
+## Data model
+One table, `links(id uuid, title, url, tags text[], created_at, updated_at)`, with a GIN index on `tags`.
+"Has all of these tags" = `tags @> $1`.
+
+## Working agreements for Claude
+- Every structural or non-obvious choice gets a new file in `docs/decisions/` (copy `0000-template.md`, next number).
+  If a decision replaces an older one, mark the old one "Superseded by NNNN". Don't delete it.
+- Keep this file current: update Layout, Data model or Open questions when they change.
+- Schema changes are a new Flyway migration plus a note in the relevant decision record.
+- Test API changes against a real Postgres before handing over.
+
+## Decision index
+- 0001 Tags as a Postgres text[] column, not a join table
+- 0002 Single-file vanilla frontend, no build step
+- 0003 Flyway runs as a one-shot compose service
+- 0004 Express 5 + pg, no ORM
+- 0005 No authentication; ports bound to localhost
+- 0006 Accept http:// as well as https:// links
+
+## Open questions / ideas
+- Tag renaming or merging (would be a single SQL `array_replace` endpoint)
+- Optional: run the UI on top of linkding's API instead of our own backend

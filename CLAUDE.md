@@ -24,6 +24,8 @@ The owner wants to write and maintain as little code as possible.
 
 ## Run
 `docker compose up -d --build` → http://localhost:3000. More in README.md.
+Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has Podman, their Windows PC at home has Docker).
+Check with `command -v docker`; with Podman, use `podman compose` and add `--force-recreate` when rebuilding.
 
 ## Data model
 One table, `links(id uuid, title, url, tags text[], created_at, updated_at)`, with a GIN index on `tags`.

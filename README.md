@@ -37,7 +37,10 @@ open http://localhost:3000
 ```
 
 Start-up order: `db` (waits until healthy), then `flyway migrate` (exits 0), then `backend`.
-Podman works too: `podman compose up -d --build`.
+Docker is the preferred runtime. Where Docker isn't installed, use Podman: swap `docker compose`
+for `podman compose` in every command here. When rebuilding with Podman, add `--force-recreate`,
+or it restarts the old container instead of using the new image:
+`podman compose up -d --build --force-recreate`.
 
 Postgres is published on `127.0.0.1:5432` for psql or a GUI client
 (`psql postgres://taglinks:taglinks@localhost:5432/taglinks`). Both ports bind to

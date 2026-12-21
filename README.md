@@ -10,7 +10,7 @@ narrow down, then click the centre (or press Esc) to go back.
 |-----------|-------------------------------------------------------------------|
 | Frontend  | Single `index.html` (vanilla JS/CSS), served by the backend       |
 | Backend   | Node 22 + Express 5 + `pg`                                        |
-| Database  | Postgres 17, tags stored as `text[]` with a GIN index             |
+| Database  | Postgres 17: `links`, `tags`, `link_tags`                         |
 | Migrations| Flyway 11, runs once on `up` and exits before the backend starts  |
 
 ```
@@ -80,7 +80,9 @@ will refuse to run.
 | POST   | `/api/links/import`      | Array of links, inserted in one transaction             |
 | GET    | `/api/tags`              | Tag counts. `?tags=a,b` gives tags co-occurring with a+b |
 
-Tags are lower-cased, trimmed, and spaces become `-`. URLs without a scheme get
+Tags are lower-cased, trimmed, and spaces become `-`. Each tag is a row in `tags`, matched on
+its lower-cased `key`, so it can be renamed (case included) in one place:
+`UPDATE tags SET name = 'Golang' WHERE key = 'go';` URLs without a scheme get
 `https://`, and only `http(s)` URLs are accepted.
 
 ```sh

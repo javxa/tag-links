@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pool } from './db.js';
+import { pool, tx } from './db.js';
 import { ValidationError, isUuid, normTags, parseLink } from './validate.js';
 
 const app = express();
@@ -11,6 +11,27 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 app.use(express.json({ limit: '2mb' }));
 
 const COLS = 'id, title, url, tags, created_at AS "createdAt", updated_at AS "updatedAt"';
+
+// Ids of links that have ALL the tag keys in $1.
+const HAS_ALL = `SELECT lt.link_id FROM link_tags lt JOIN tags t ON t.id = lt.tag_id
+                  WHERE t.key = ANY($1) GROUP BY lt.link_id HAVING count(*) = cardinality($1)`;
+
+// Insert (no id) or update a link and its tags with client c; returns the id, or undefined if not found.
+async function writeLink(c, l, id) {
+  const { rows } = id
+    ? await c.query('UPDATE links SET title = $2, url = $3, updated_at = now() WHERE id = $1 RETURNING id', [id, l.title, l.url])
+    : await c.query('INSERT INTO links (title, url) VALUES ($1, $2) RETURNING id', [l.title, l.url]);
+  if (!rows.length) return undefined;
+  await c.query('SELECT set_link_tags($1, $2)', [rows[0].id, l.tags]);
+  return rows[0].id;
+}
+
+// Same, in its own transaction; returns the saved row.
+const saveLink = (l, id) =>
+  tx(async (c) => {
+    const savedId = await writeLink(c, l, id);
+    return savedId && (await c.query(`SELECT ${COLS} FROM links_v WHERE id = $1`, [savedId])).rows[0];
+  });
 
 // --- Health -----------------------------------------------------------------
 
@@ -26,37 +47,29 @@ app.get('/api/health', async (_req, res) => {
 app.get('/api/links', async (req, res) => {
   const tags = normTags(req.query.tags ?? '');
   const { rows } = tags.length
-    ? await pool.query(`SELECT ${COLS} FROM links WHERE tags @> $1 ORDER BY lower(title)`, [tags])
-    : await pool.query(`SELECT ${COLS} FROM links ORDER BY lower(title)`);
+    ? await pool.query(`SELECT ${COLS} FROM links_v WHERE id IN (${HAS_ALL}) ORDER BY lower(title)`, [tags])
+    : await pool.query(`SELECT ${COLS} FROM links_v ORDER BY lower(title)`);
   res.json(rows);
 });
 
 app.get('/api/links/:id', async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found' });
-  const { rows } = await pool.query(`SELECT ${COLS} FROM links WHERE id = $1`, [req.params.id]);
+  const { rows } = await pool.query(`SELECT ${COLS} FROM links_v WHERE id = $1`, [req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'Not found' });
   res.json(rows[0]);
 });
 
 app.post('/api/links', async (req, res) => {
   const l = parseLink(req.body);
-  const { rows } = await pool.query(
-    `INSERT INTO links (title, url, tags) VALUES ($1, $2, $3) RETURNING ${COLS}`,
-    [l.title, l.url, l.tags],
-  );
-  res.status(201).json(rows[0]);
+  res.status(201).json(await saveLink(l));
 });
 
 app.put('/api/links/:id', async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found' });
   const l = parseLink(req.body);
-  const { rows } = await pool.query(
-    `UPDATE links SET title = $2, url = $3, tags = $4, updated_at = now()
-     WHERE id = $1 RETURNING ${COLS}`,
-    [req.params.id, l.title, l.url, l.tags],
-  );
-  if (!rows.length) return res.status(404).json({ error: 'Not found' });
-  res.json(rows[0]);
+  const row = await saveLink(l, req.params.id);
+  if (!row) return res.status(404).json({ error: 'Not found' });
+  res.json(row);
 });
 
 app.delete('/api/links/:id', async (req, res) => {
@@ -77,19 +90,9 @@ app.post('/api/links/import', async (req, res) => {
       throw new ValidationError(`Item ${i + 1}: ${e.message}`);
     }
   });
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    for (const l of links) {
-      await client.query('INSERT INTO links (title, url, tags) VALUES ($1, $2, $3)', [l.title, l.url, l.tags]);
-    }
-    await client.query('COMMIT');
-  } catch (e) {
-    await client.query('ROLLBACK');
-    throw e;
-  } finally {
-    client.release();
-  }
+  await tx(async (c) => {
+    for (const l of links) await writeLink(c, l);
+  });
   res.status(201).json({ imported: links.length });
 });
 
@@ -99,11 +102,11 @@ app.post('/api/links/import', async (req, res) => {
 app.get('/api/tags', async (req, res) => {
   const sel = normTags(req.query.tags ?? '');
   const { rows } = await pool.query(
-    `SELECT t AS tag, count(*)::int AS count
-       FROM links, unnest(tags) AS t
-      WHERE tags @> $1 AND NOT (t = ANY($1))
-      GROUP BY t
-      ORDER BY count DESC, t`,
+    `SELECT t.name AS tag, count(*)::int AS count
+       FROM link_tags lt JOIN tags t ON t.id = lt.tag_id
+      WHERE (cardinality($1::text[]) = 0 OR lt.link_id IN (${HAS_ALL})) AND NOT (t.key = ANY($1))
+      GROUP BY t.id
+      ORDER BY count DESC, t.key`,
     [sel],
   );
   res.json(rows);

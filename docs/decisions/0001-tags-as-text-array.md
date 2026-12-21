@@ -1,6 +1,6 @@
 # 0001. Tags as a Postgres text[] column, not a join table
 
-- Status: accepted
+- Status: superseded by 0007
 - Date: 2026-12-21
 
 ## Context

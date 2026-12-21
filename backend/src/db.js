@@ -8,3 +8,19 @@ export const pool = new pg.Pool({
 pool.on('error', (err) => {
   console.error('Unexpected Postgres pool error', err);
 });
+
+// Run fn(client) inside a transaction.
+export async function tx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}

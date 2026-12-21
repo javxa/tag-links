@@ -18,6 +18,7 @@ The owner wants to write and maintain as little code as possible.
 - `docker-compose.yml`: postgres → flyway (one-shot migrate) → backend
 - `db/migrations/`: Flyway SQL, `V<n>__<description>.sql`. Never edit an applied migration; add a new one.
 - `backend/src/server.js`: Express 5 REST API + static files
+- `backend/src/db.js`: pg pool and `tx()` transaction helper
 - `backend/src/validate.js`: all input normalisation (tags lower-cased, spaces→`-`; http/https URLs only)
 - `backend/public/index.html`: the whole UI
 - `docs/decisions/`: decision records (ADRs)
@@ -28,8 +29,11 @@ Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has
 Check with `command -v docker`; with Podman, use `podman compose` and add `--force-recreate` when rebuilding.
 
 ## Data model
-One table, `links(id uuid, title, url, tags text[], created_at, updated_at)`, with a GIN index on `tags`.
-"Has all of these tags" = `tags @> $1`.
+- `links(id uuid, title, url, created_at, updated_at)`
+- `tags(id bigint, name, key)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`.
+- `link_tags(link_id, tag_id)` join table.
+- View `links_v` = links + `tags` (array of names); function `set_link_tags(link_id, names[])` writes a link's tags.
+"Has all of these tags" = `HAS_ALL` in `server.js` (match on `key`, `HAVING count(*) = cardinality($1)`).
 
 ## Working agreements for Claude
 - Every structural or non-obvious choice gets a new file in `docs/decisions/` (copy `0000-template.md`, next number).
@@ -39,13 +43,14 @@ One table, `links(id uuid, title, url, tags text[], created_at, updated_at)`, wi
 - Test API changes against a real Postgres before handing over.
 
 ## Decision index
-- 0001 Tags as a Postgres text[] column, not a join table
+- 0001 Tags as a Postgres text[] column, not a join table (superseded by 0007)
 - 0002 Single-file vanilla frontend, no build step
 - 0003 Flyway runs as a one-shot compose service
 - 0004 Express 5 + pg, no ORM
 - 0005 No authentication; ports bound to localhost
 - 0006 Accept http:// as well as https:// links
+- 0007 Tags in their own table, keyed by lower-cased name
 
 ## Open questions / ideas
-- Tag renaming or merging (would be a single SQL `array_replace` endpoint)
+- Tag rename endpoint (`UPDATE tags SET name`; works in SQL today) and merging (repoint `link_tags`, delete the old tag)
 - Optional: run the UI on top of linkding's API instead of our own backend

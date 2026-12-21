@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0c0c0d,#ececee);--mute:light-dark(#5b5e63,#9a9da3);--card:light-dark(#ffffff,#1f2124);--line:light-dark(#c9cbcf,#2f3236);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:500;line-height:1.05;margin:0}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{max-width:1240px;margin:0 auto;padding:24px 16px 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mute)}
+#crumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:1240px;margin:0 auto;padding:8px 16px}
+#crumbs button{min-height:36px;border:0;background:none;padding:0 6px;border-radius:8px;color:var(--mute)}
+#crumbs button:last-child{color:var(--ink);font-weight:500}
+#crumbs span{color:var(--mute)}
+</style>
+<header>
+  <div>
+    <h1>Link map</h1>
+    <p>Click a tag to zoom in. The ring shows only tags that share links with your selection.</p>
+  </div>
+  <label style="display:flex;flex-direction:column;gap:4px;width:min(100%,320px)">
+    <span style="font-size:14px;color:var(--mute)">Filter tags (press / to focus, Enter to pick the first)</span>
+    <input id="tf" type="search" placeholder="e.g. git" autocomplete="off" style="min-height:44px;font-size:16px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card)">
+  </label>
+</header>
+<nav id="crumbs" aria-label="Selected tags"></nav>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:0 16px 48px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stageWrap{position:sticky;top:12px}
+@media(max-width:900px){#stageWrap{position:static}}
+#stage{position:relative;width:100%;max-width:680px;aspect-ratio:1;margin:0 auto;user-select:none}
+#stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#stage line{stroke:var(--line);stroke-width:1.5;transition:opacity .35s}
+.b,#center{position:absolute;transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:left .4s cubic-bezier(.3,.7,.2,1),top .4s cubic-bezier(.3,.7,.2,1),width .4s,height .4s,opacity .3s,scale .4s}
+.b{border:1px solid var(--line);color:var(--ink);padding:4px;font-size:13px;line-height:1.15}
+.b:hover{border-color:var(--acc)}
+.b .n{font-size:13px;color:var(--mute)}
+.b .t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.b.more{border-style:dashed;background:transparent}
+.b.out{opacity:0;scale:.4}
+#center{background:var(--ink);color:var(--bg);border:0;box-shadow:0 0 0 6px var(--bg),0 0 0 8px var(--acc);padding:12px;z-index:2}
+#center .path{font-size:13px;opacity:.7;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#center .big{font-size:clamp(17px,2.6vw,26px);font-weight:600;line-height:1.1;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#center .cnt{font-size:13px;opacity:.75;margin-top:4px}
+#hint{text-align:center;color:var(--mute);font-size:14px;margin:8px 0 0;min-height:22px}
+</style>
+<main>
+<section id="stageWrap" aria-label="Tag map">
+  <div id="stage">
+    <svg id="lines" aria-hidden="true"></svg>
+    <button id="center" type="button" aria-label="Go back one level"><span class="path"></span><span class="big">Loading…</span><span class="cnt"></span></button>
+  </div>
+  <p id="hint"></p>
+</section>
+
+<style>
+#panel{background:var(--card);border-radius:20px;padding:20px;border:1px solid var(--line)}
+#panel .head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+#panel h2{font-size:24px}
+#f{display:none;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;gap:10px}
+#f.on{display:grid}
+#f label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+#f input,#bulk{min-height:44px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#sugg{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:30px;padding:0 10px;border-radius:15px;border:1px solid var(--line);background:transparent;font-size:13px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#list{list-style:none;margin:0;padding:0}
+#list li{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+#list a{color:var(--ink);font-weight:500;text-decoration-color:var(--acc);text-underline-offset:3px;overflow-wrap:anywhere}
+#list .u{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+#list .tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+#list .acts{display:flex;gap:4px;align-items:start}
+#list .acts button{min-height:36px;padding:0 10px;border-radius:10px;border:1px solid transparent;background:none;color:var(--mute);font-size:14px}
+#list .acts button:hover{border-color:var(--line);color:var(--ink)}
+#list .acts button.warn{color:#fff;background:#d4351c}
+#empty{color:var(--mute);padding:16px 0}
+details{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--mute)}
+#bulk{width:100%;min-height:140px;font-family:ui-monospace,monospace;font-size:14px}
+#status{font-size:14px;color:var(--mute);min-height:20px;margin:8px 0 0}
+</style>
+<section id="panel" aria-label="Links">
+  <div class="head">
+    <h2 id="lh">Links</h2>
+    <button class="btn pri" id="addBtn" type="button">Add link</button>
+  </div>
+  <form id="f" autocomplete="off">
+    <label>Title<input id="lt" required placeholder="Payments – Grafana"></label>
+    <label>URL<input id="lu" required placeholder="https://grafana.example.com/d/payments"></label>
+    <label>Tags, comma separated<input id="lg" placeholder="payments, grafana"></label>
+    <div id="sugg"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn pri" id="saveBtn" type="submit">Save link</button>
+      <button class="btn" id="cancelBtn" type="button">Cancel</button>
+    </div>
+  </form>
+  <ul id="list"></ul>
+  <p id="empty" hidden></p>
+  <details>
+    <summary>Import and export</summary>
+    <p style="font-size:14px;color:var(--mute);margin:6px 0">One link per line: <code>Title | URL | tag, tag</code></p>
+    <textarea id="bulk" placeholder="Payments repo | https://github.com/acme/payments | payments, github"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn pri" id="impBtn" type="button">Import lines</button>
+      <button class="btn" id="expBtn" type="button">Copy all links</button>
+    </div>
+  </details>
+  <p id="status" role="status"></p>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const normTags=s=>[...new Set(String(s).split(',').map(t=>t.trim().toLowerCase().replace(/\s+/g,'-')).filter(Boolean))];
+const S={links:[],sel:[],q:'',ready:false,edit:null,confirm:null,busy:false};
+let W=600;
+const stage=$('stage'),svg=$('lines'),center=$('center');
+
+function filtered(){return S.links.filter(l=>S.sel.every(t=>l.tags.includes(t)))}
+function ringTags(fl){
+  const m=new Map();
+  for(const l of fl)for(const t of l.tags)if(!S.sel.includes(t))m.set(t,(m.get(t)||0)+1);
+  const q=S.q.trim().toLowerCase();
+  return [...m].filter(([t])=>!q||t.includes(q)).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
+function slots(){
+  const c=W/2,d=Math.max(54,Math.min(92,W*.13)),cd=Math.max(96,Math.min(200,W*.3)),out=[];
+  let r=cd/2+d/2+14,k=0;
+  while(r+d/2<=c+1){
+    const cap=Math.floor(2*Math.PI*r/(d+10)),off=k%2?Math.PI/cap:0;
+    out.push({r,cap,off});r+=d+10;k++;
+  }
+  return {c,d,cd,rings:out,total:out.reduce((s,x)=>s+x.cap,0)};
+}
+
+function render(){
+  const fl=filtered(),tags=ringTags(fl),L=slots();
+  // centre
+  center.style.cssText=`left:50%;top:50%;width:${L.cd}px;height:${L.cd}px`;
+  const last=S.sel[S.sel.length-1];
+  center.querySelector('.path').textContent=S.sel.length>1?S.sel.slice(0,-1).join(' + '):(S.sel.length?'All':'');
+  center.querySelector('.big').textContent=S.ready?(last||'All tags'):'Loading…';
+  center.querySelector('.cnt').textContent=S.ready?`${fl.length} link${fl.length===1?'':'s'}`:'';
+  center.disabled=!S.sel.length;
+  center.setAttribute('aria-label',S.sel.length?'Go back one level':'All tags');
+  // bubbles
+  stage.querySelectorAll('.b').forEach(e=>e.remove());
+  let show=tags,more=0;
+  if(tags.length>L.total){show=tags.slice(0,L.total-1);more=tags.length-show.length}
+  const max=Math.max(1,...show.map(x=>x[1]));
+  const items=show.map(([t,n])=>({t,n}));
+  if(more)items.push({more});
+  const pos=[];let i=0;
+  for(const ring of L.rings){
+    const n=Math.min(ring.cap,items.length-i);if(n<=0)break;
+    for(let j=0;j<n;j++){const a=-Math.PI/2+ring.off+j*2*Math.PI/n;pos.push([L.c+ring.r*Math.cos(a),L.c+ring.r*Math.sin(a)]);}
+    i+=n;
+  }
+  let lines='';
+  items.forEach((it,k)=>{
+    const [x,y]=pos[k],b=document.createElement('button');
+    b.type='button';b.className='b out'+(it.more?' more':'');
+    b.style.cssText=`left:50%;top:50%;width:${L.d}px;height:${L.d}px`;
+    if(it.more){b.innerHTML=`<span class="t">+${more}</span><span class="n">type to filter</span>`;b.onclick=()=>$('tf').focus();b.setAttribute('aria-label',`${more} more tags, use the filter`)}
+    else{
+      const pct=Math.round(10+40*it.n/max);
+      b.style.background=`color-mix(in srgb,var(--acc) ${pct}%,var(--card))`;
+      b.innerHTML=`<span class="t">${esc(it.t)}</span><span class="n">${it.n}</span>`;
+      b.title=`${it.t} · ${it.n} link${it.n===1?'':'s'}`;
+      b.setAttribute('aria-label',`${it.t}, ${it.n} links`);
+      b.onclick=()=>pick(it.t,b);
+    }
+    stage.appendChild(b);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{b.classList.remove('out');b.style.left=x+'px';b.style.top=y+'px'}));
+    lines+=`<line x1="${L.c}" y1="${L.c}" x2="${x}" y2="${y}"/>`;
+  });
+  svg.setAttribute('viewBox',`0 0 ${W} ${W}`);svg.innerHTML=lines;
+  $('hint').textContent=!S.ready?'':S.links.length===0?'No links yet: add one to start the map.':tags.length===0?(S.q?'No tags match the filter.':'No further tags to narrow by. These links are the end of this branch.'):S.sel.length?'Click the centre or press Esc to go back.':'';
+  crumbs();list(fl);
+}
+
+function crumbs(){
+  const c=$('crumbs');
+  c.innerHTML=['All',...S.sel].map((t,i)=>`${i?'<span>›</span>':''}<button type="button" data-lv="${i}">${esc(t)}</button>`).join('');
+  c.querySelectorAll('button').forEach(b=>b.onclick=()=>{S.sel=S.sel.slice(0,+b.dataset.lv);go()});
+}
+
+function list(fl){
+  $('lh').textContent=S.sel.length?`${fl.length} link${fl.length===1?'':'s'} tagged ${S.sel.join(' + ')}`:`All links (${fl.length})`;
+  const rows=[...fl].sort((a,b)=>a.title.localeCompare(b.title));
+  $('list').innerHTML=rows.map(l=>{
+    const ok=/^https?:\/\//i.test(l.url);
+    const head=ok?`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)}</a>`:`<span style="font-weight:500">${esc(l.title)}</span>`;
+    const host=ok?(()=>{try{const u=new URL(l.url);return u.host+u.pathname.replace(/\/$/,'')}catch{return l.url}})():l.url+' (copy to open)';
+    return `<li><div>${head}<div class="u">${esc(host)}</div></div><div class="acts">${ok?'':`<button type="button" data-copy="${esc(l.id)}">Copy</button>`}<button type="button" data-ed="${esc(l.id)}">Edit</button><button type="button" data-del="${esc(l.id)}" class="${S.confirm===l.id?'warn':''}">${S.confirm===l.id?'Confirm delete':'Delete'}</button></div><div class="tags">${l.tags.map(t=>`<button type="button" class="chip${S.sel.includes(t)?' on':''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div></li>`;
+  }).join('');
+  $('empty').hidden=!!rows.length||!S.ready;
+  $('empty').textContent=S.links.length?'No links match.':'Your links will show up here.';
+}
+
+function pick(t,el){
+  if(S.sel.includes(t))return;
+  const L=slots();
+  stage.querySelectorAll('.b').forEach(b=>{if(b!==el)b.classList.add('out')});
+  svg.querySelectorAll('line').forEach(l=>l.style.opacity=0);
+  if(el){el.style.zIndex=3;el.style.left=L.c+'px';el.style.top=L.c+'px';el.style.width=L.cd+'px';el.style.height=L.cd+'px'}
+  S.sel=[...S.sel,t];S.q='';$('tf').value='';
+  setTimeout(go,el&&!matchMedia('(prefers-reduced-motion:reduce)').matches?380:0);
+}
+function back(){if(S.sel.length){S.sel=S.sel.slice(0,-1);go()}}
+function go(){S.confirm=null;render()}
+
+center.onclick=back;
+$('tf').addEventListener('input',e=>{S.q=e.target.value;render()});
+$('tf').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=ringTags(filtered())[0];if(t)pick(t[0],[...stage.querySelectorAll('.b')].find(b=>b.title.startsWith(t[0]+' ·')))}});
+addEventListener('keydown',e=>{
+  const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+  if(e.key==='/'&&!typing){e.preventDefault();$('tf').focus()}
+  else if(e.key==='Escape'){if(typing&&document.activeElement.value){return}back()}
+});
+$('list').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tag){const t=b.dataset.tag;if(!S.sel.includes(t)){S.sel=[...S.sel,t];go();scrollTo({top:0,behavior:'smooth'})}}
+  else if(b.dataset.ed){openForm(S.links.find(l=>l.id===b.dataset.ed))}
+  else if(b.dataset.copy){const l=S.links.find(x=>x.id===b.dataset.copy);try{await navigator.clipboard.writeText(l.url);say('URL copied.')}catch{say('Copy was blocked. Select the URL text instead.')}}
+  else if(b.dataset.del){
+    if(S.confirm!==b.dataset.del){S.confirm=b.dataset.del;list(filtered());return}
+    S.confirm=null;await del(b.dataset.del);
+  }
+});
+
+// form
+function openForm(l){
+  S.edit=l?.id||null;
+  $('lt').value=l?.title||'';$('lu').value=l?.url||'';$('lg').value=(l?l.tags:S.sel).join(', ');
+  $('saveBtn').textContent=l?'Save changes':'Save link';
+  $('f').classList.add('on');sugg();$('lt').focus();
+}
+function closeForm(){$('f').classList.remove('on');$('f').reset();S.edit=null}
+function sugg(){
+  const have=normTags($('lg').value),last=($('lg').value.split(',').pop()||'').trim().toLowerCase();
+  const all=new Map();for(const l of S.links)for(const t of l.tags)all.set(t,(all.get(t)||0)+1);
+  const opts=[...all].filter(([t])=>!have.includes(t)&&(!last||t.includes(last))).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  $('sugg').innerHTML=opts.map(([t])=>`<button type="button" class="chip" data-s="${esc(t)}">+ ${esc(t)}</button>`).join('');
+}
+$('lg').addEventListener('input',sugg);
+$('sugg').addEventListener('click',e=>{
+  const b=e.target.closest('[data-s]');if(!b)return;
+  const parts=$('lg').value.split(',');const last=(parts[parts.length-1]||'').trim().toLowerCase();
+  if(last&&b.dataset.s.includes(last))parts.pop();
+  $('lg').value=[...parts.map(s=>s.trim()).filter(Boolean),b.dataset.s].join(', ')+', ';
+  $('lg').focus();sugg();
+});
+$('addBtn').onclick=()=>openForm(null);
+$('cancelBtn').onclick=closeForm;
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  let url=$('lu').value.trim();if(!/^[a-z]+:\/\//i.test(url))url='https://'+url;
+  const data={title:$('lt').value.trim(),url,tags:normTags($('lg').value)};
+  if(!data.title)return;
+  if(await save(S.edit,data))closeForm();
+});
+
+// import / export
+$('impBtn').onclick=async()=>{
+  const lines=$('bulk').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const items=[];let bad=0;
+  for(const ln of lines){
+    const [title,url,tags]=ln.split('|').map(s=>(s||'').trim());
+    if(!title||!url){bad++;continue}
+    items.push({title,url,tags:normTags(tags||'')});
+  }
+  if(!items.length){say('Nothing to import. Use one line per link: Title | URL | tag, tag');return}
+  try{
+    const r=await api('POST','/links/import',items);await load();
+    say(`Imported ${r.imported} link${r.imported===1?'':'s'}${bad?`, skipped ${bad} line${bad===1?'':'s'} without a title and URL`:''}.`);
+    $('bulk').value='';
+  }catch(err){say('Import failed, nothing was saved: '+err.message)}
+};
+$('expBtn').onclick=async()=>{
+  const txt=S.links.map(l=>`${l.title} | ${l.url} | ${l.tags.join(', ')}`).join('\n');
+  try{await navigator.clipboard.writeText(txt);say(`Copied ${S.links.length} links.`)}catch{$('bulk').value=txt;say('Copy was blocked, so the links are in the box above to select.')}
+};
+
+// storage: REST API served by the same backend
+function say(t){$('status').textContent=t}
+async function api(method,path,body){
+  const r=await fetch('/api'+path,{method,headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+  if(!r.ok){let m='';try{m=(await r.json()).error}catch{}throw new Error(m||`${r.status} ${r.statusText}`)}
+  return r.status===204?null:r.json();
+}
+async function load(){
+  try{
+    const rows=await api('GET','/links');
+    S.links=rows.map(x=>({id:x.id,title:String(x.title),url:String(x.url),tags:(x.tags||[]).map(String)}));
+    S.sel=S.sel.filter(t=>S.links.some(l=>l.tags.includes(t)));
+    S.ready=true;render();
+  }catch(err){S.ready=true;render();say('Couldn’t load links: '+err.message)}
+}
+async function save(id,data){
+  try{await api(id?'PUT':'POST',id?'/links/'+encodeURIComponent(id):'/links',data);await load();say('Saved.');return true}
+  catch(err){say('Couldn’t save: '+err.message);return false}
+}
+async function del(id){
+  try{await api('DELETE','/links/'+encodeURIComponent(id));await load();say('Deleted.')}
+  catch(err){say('Couldn’t delete: '+err.message)}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.ready)load()});
+load();
+
+new ResizeObserver(()=>{const w=stage.clientWidth;if(w&&Math.abs(w-W)>1){W=w;render()}}).observe(stage);
+W=stage.clientWidth||600;render();
+}
+</script>
+</body>
+</html>

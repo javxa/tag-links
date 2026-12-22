@@ -17,6 +17,15 @@ export function normTags(input) {
   return [...new Set(tags)];
 }
 
+// A tag's display name when renaming: like normTags but keeps its case (the DB key is lower(name)).
+export function normTagName(input) {
+  const name = String(input ?? '').trim().replace(/\s+/g, '-');
+  if (!name) throw new ValidationError('Tag name is required');
+  if (name.includes(',')) throw new ValidationError('Tag names cannot contain commas');
+  if (name.length > 64) throw new ValidationError('Tag name is too long');
+  return name;
+}
+
 export function normUrl(input) {
   let url = String(input ?? '').trim();
   if (!url) throw new ValidationError('URL is required');
@@ -39,4 +48,9 @@ export function parseLink(body) {
   if (!title) throw new ValidationError('Title is required');
   if (title.length > 500) throw new ValidationError('Title is too long');
   return { title, url: normUrl(body?.url), tags: normTags(body?.tags) };
+}
+
+// A tag's name and icon URL; an empty or missing icon becomes null.
+export function parseTag(body) {
+  return { name: normTagName(body?.name), icon: String(body?.icon ?? '').trim() ? normUrl(body.icon) : null };
 }

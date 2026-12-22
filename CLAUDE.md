@@ -30,7 +30,7 @@ Check with `command -v docker`; with Podman, use `podman compose` and add `--for
 
 ## Data model
 - `links(id uuid, title, url, created_at, updated_at)`
-- `tags(id bigint, name, key)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`.
+- `tags(id bigint, name, key, icon_url)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`. `icon_url` (nullable, http/https) replaces the tag's circle in the map with that image.
 - `link_tags(link_id, tag_id)` join table.
 - View `links_v` = links + `tags` (array of names); function `set_link_tags(link_id, names[])` writes a link's tags.
 "Has all of these tags" = `HAS_ALL` in `server.js` (match on `key`, `HAVING count(*) = cardinality($1)`).
@@ -50,7 +50,9 @@ Check with `command -v docker`; with Podman, use `podman compose` and add `--for
 - 0005 No authentication; ports bound to localhost
 - 0006 Accept http:// as well as https:// links
 - 0007 Tags in their own table, keyed by lower-cased name
+- 0008 Tag rename and icon URL, edited in a Tags tab
+- 0009 Import and export as JSON, including tags and icon URLs
 
 ## Open questions / ideas
-- Tag rename endpoint (`UPDATE tags SET name`; works in SQL today) and merging (repoint `link_tags`, delete the old tag)
+- Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today
 - Optional: run the UI on top of linkding's API instead of our own backend

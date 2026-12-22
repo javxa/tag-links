@@ -77,12 +77,14 @@ will refuse to run.
 | POST   | `/api/links`             | `{ "title", "url", "tags": ["a","b"] }` (or `"a, b"`)  |
 | PUT    | `/api/links/:id`         | Full replace, same body as POST                         |
 | DELETE | `/api/links/:id`         |                                                         |
-| POST   | `/api/links/import`      | Array of links, inserted in one transaction             |
-| GET    | `/api/tags`              | Tag counts. `?tags=a,b` gives tags co-occurring with a+b |
+| POST   | `/api/links/import`      | `{ "links": [...], "tags": [{ "name", "icon" }] }` in one transaction; `tags` is optional |
+| GET    | `/api/tags`              | Tag counts and icon URLs. `?tags=a,b` gives tags co-occurring with a+b |
+| PUT    | `/api/tags/:key`         | `{ "name", "icon" }`: rename a tag and set its icon URL (`""` clears it). 409 if the name is taken |
 
 Tags are lower-cased, trimmed, and spaces become `-`. Each tag is a row in `tags`, matched on
-its lower-cased `key`, so it can be renamed (case included) in one place:
-`UPDATE tags SET name = 'Golang' WHERE key = 'go';` URLs without a scheme get
+its lower-cased `key`, so it can be renamed (case included) in one place: the Tags tab in the UI,
+`PUT /api/tags/go`, or `UPDATE tags SET name = 'Golang' WHERE key = 'go';`. A tag with an icon URL
+is drawn as that image in the map, without its name or count. URLs without a scheme get
 `https://`, and only `http(s)` URLs are accepted.
 
 ```sh
@@ -97,8 +99,17 @@ docker compose exec db pg_dump -U taglinks taglinks > backup.sql
 docker compose exec -T db psql -U taglinks taglinks < backup.sql
 ```
 
-The UI also has **Import and export**, which uses the plain-text format
-`Title | URL | tag, tag`, one link per line.
+The UI also has **Import and export**, which uses JSON (copy it out, paste it in):
+
+```json
+{
+  "tags": [{ "name": "github", "icon": "https://github.com/favicon.ico" }, { "name": "payments", "icon": null }],
+  "links": [{ "title": "Payments repo", "url": "https://github.com/acme/payments", "tags": ["github", "payments"] }]
+}
+```
+
+Import only adds: links already in the database are added again, so restore into an empty one.
+Tags that already exist keep their name, and get the file's icon if it has one.
 
 ## No authentication
 

@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool, tx } from './db.js';
-import { ValidationError, isUuid, normTags, parseLink } from './validate.js';
+import { ValidationError, isUuid, normTags, parseLink, parseTag } from './validate.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -79,30 +79,43 @@ app.delete('/api/links/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// POST /api/links/import  body: [{ title, url, tags }, ...]  (all or nothing)
+// POST /api/links/import  body: { links: [{ title, url, tags }], tags: [{ name, icon }] }  (all or nothing)
+// Links are always added. Tags that already exist keep their name, and their icon unless the file has one.
 app.post('/api/links/import', async (req, res) => {
-  if (!Array.isArray(req.body)) throw new ValidationError('Expected an array of links');
-  if (req.body.length > 5000) throw new ValidationError('At most 5000 links per import');
-  const links = req.body.map((b, i) => {
-    try {
-      return parseLink(b);
-    } catch (e) {
-      throw new ValidationError(`Item ${i + 1}: ${e.message}`);
-    }
-  });
+  const { links, tags = [] } = req.body ?? {};
+  if (!Array.isArray(links) || !Array.isArray(tags)) throw new ValidationError('Expected { "links": [...], "tags": [...] }');
+  if (links.length > 5000 || tags.length > 5000) throw new ValidationError('At most 5000 links and 5000 tags per import');
+  const parseAll = (items, what, parse) =>
+    items.map((b, i) => {
+      try {
+        return parse(b);
+      } catch (e) {
+        throw new ValidationError(`${what} ${i + 1}: ${e.message}`);
+      }
+    });
+  const newTags = parseAll(tags, 'Tag', parseTag);
+  const newLinks = parseAll(links, 'Link', parseLink);
   await tx(async (c) => {
-    for (const l of links) await writeLink(c, l);
+    for (const t of newTags) {
+      await c.query(
+        `INSERT INTO tags (name, icon_url) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET icon_url = coalesce(excluded.icon_url, tags.icon_url)`,
+        [t.name, t.icon],
+      );
+    }
+    for (const l of newLinks) await writeLink(c, l);
   });
-  res.status(201).json({ imported: links.length });
+  res.status(201).json({ imported: newLinks.length });
 });
 
 // --- Tags -------------------------------------------------------------------
 
-// GET /api/tags?tags=a,b -> tags co-occurring with the selection, with counts
+// GET /api/tags          -> all tags in use, with counts and icon URLs
+// GET /api/tags?tags=a,b -> tags co-occurring with the selection
 app.get('/api/tags', async (req, res) => {
   const sel = normTags(req.query.tags ?? '');
   const { rows } = await pool.query(
-    `SELECT t.name AS tag, count(*)::int AS count
+    `SELECT t.name AS tag, count(*)::int AS count, t.icon_url AS icon
        FROM link_tags lt JOIN tags t ON t.id = lt.tag_id
       WHERE (cardinality($1::text[]) = 0 OR lt.link_id IN (${HAS_ALL})) AND NOT (t.key = ANY($1))
       GROUP BY t.id
@@ -110,6 +123,22 @@ app.get('/api/tags', async (req, res) => {
     [sel],
   );
   res.json(rows);
+});
+
+// PUT /api/tags/:key  body: { name, icon }  -> rename a tag and set its icon URL (empty clears it)
+app.put('/api/tags/:key', async (req, res) => {
+  const { name, icon } = parseTag(req.body);
+  try {
+    const { rows } = await pool.query(
+      'UPDATE tags SET name = $2, icon_url = $3 WHERE key = lower($1) RETURNING name AS tag, icon_url AS icon',
+      [req.params.key, name, icon],
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Not found' });
+    res.json(rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: `A tag named "${name}" already exists` });
+    throw e;
+  }
 });
 
 // --- Frontend + errors ------------------------------------------------------

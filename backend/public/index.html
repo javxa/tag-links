@@ -35,18 +35,22 @@ button{cursor:pointer}
 #lists{max-width:860px;margin:0 auto;padding:16px 16px 48px}
 #stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #stage line{stroke:var(--line);stroke-width:1.5;transition:opacity .35s}
-.b,#center{position:absolute;transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:left .4s cubic-bezier(.3,.7,.2,1),top .4s cubic-bezier(.3,.7,.2,1),width .4s,height .4s,opacity .3s,scale .4s}
-.b{border:1px solid var(--line);color:var(--ink);padding:4px;font-size:13px;line-height:1.15}
+.b,.mini,#center{position:absolute;transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:left .4s cubic-bezier(.3,.7,.2,1),top .4s cubic-bezier(.3,.7,.2,1),width .4s,height .4s,font-size .4s,opacity .3s,scale .4s}
+.b,.mini{border:1px solid var(--line);color:var(--ink);padding:4px;font-size:13px;line-height:1.15}
 .b:hover{border-color:var(--acc)}
 .b .n{font-size:13px;color:var(--mute)}
-.b .t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.b .t,.mini .t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .b.more{border-style:dashed;background:transparent}
-.b.ic{background:#141517 center/cover no-repeat}
+.ic{background:#141517 center/cover no-repeat}
 .b.out{opacity:0;scale:.4}
 #center{background:var(--ink);color:var(--bg);border:0;box-shadow:0 0 0 6px var(--bg),0 0 0 8px var(--acc);padding:12px;z-index:2}
-#center .path{font-size:13px;opacity:.7;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #center .big{font-size:clamp(17px,2.6vw,26px);font-weight:600;line-height:1.1;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #center .cnt{font-size:13px;opacity:.75;margin-top:4px}
+#center.sel .big{display:none}
+#center.sel .cnt{position:absolute;bottom:7%;margin:0;line-height:1.2}
+.mini{animation:bob 4s ease-in-out infinite}
+.mini:nth-of-type(even){animation-duration:5s}
+@keyframes bob{50%{translate:0 -4px}}
 #hint{position:absolute;bottom:12px;left:16px;right:16px;text-align:center;color:var(--mute);font-size:14px;line-height:1.3;margin:0}
 </style>
 <main>
@@ -55,7 +59,7 @@ button{cursor:pointer}
   <input id="tf" type="search" placeholder="Filter tags, Enter picks the first" aria-label="Filter tags" autocomplete="off">
   <div id="stage">
     <svg id="lines" aria-hidden="true"></svg>
-    <button id="center" type="button" aria-label="Go back one level"><span class="path"></span><span class="big">Loading…</span><span class="cnt"></span></button>
+    <button id="center" type="button" aria-label="Go back one level"><span class="big">Loading…</span><span class="cnt"></span></button>
   </div>
   <p id="hint"></p>
 </section>
@@ -169,16 +173,39 @@ function slots(){
   return {c,d,cd,rings:out,total:out.reduce((s,x)=>s+x.cap,0)};
 }
 
+// a tag's look: its icon, or its name on a tinted circle
+function paint(e,t,pct,n){
+  const ic=S.icons.get(t);
+  e.classList.toggle('ic',!!ic);
+  e.style.background=ic?'':`color-mix(in srgb,var(--acc) ${pct}%,var(--card))`;
+  e.style.backgroundImage=ic?cssUrl(ic):'';
+  e.innerHTML=ic?'':`<span class="t">${esc(t)}</span>${n?`<span class="n">${n}</span>`:''}`;
+}
+// move e to the k:th of the selected tags' places in the centre circle; x0,y0 is the circle's top left
+function dock(e,k,x0=0,y0=0){
+  const n=S.sel.length,cd=slots().cd,R=cd*.37,s=Math.sin(Math.PI/n),m=n>1?2*R*s/(1+s)-2:cd*.56,r=n>1?R-m/2:0,a=-Math.PI/2+(n===2?-Math.PI/2:0)+k*2*Math.PI/n;
+  Object.assign(e.style,{left:x0+cd/2+r*Math.cos(a)+'px',top:y0+cd*.45+r*Math.sin(a)+'px',width:m+'px',height:m+'px',fontSize:Math.max(9,Math.min(15,m*.17))+'px'});
+}
+function minis(skip){
+  const old=new Map([...center.querySelectorAll('.mini')].map(e=>[e.dataset.t,e]));
+  S.sel.forEach((t,k)=>{
+    if(t===skip)return;
+    const e=old.get(t)||document.createElement('span');old.delete(t);
+    e.classList.add('mini');e.dataset.t=t;paint(e,t,50);dock(e,k);
+    if(!e.isConnected)center.append(e);
+  });
+  old.forEach(e=>e.remove());
+}
+
 function render(){
   const fl=filtered(),tags=ringTags(fl),L=slots();
   // centre
   center.style.cssText=`left:50%;top:50%;width:${L.cd}px;height:${L.cd}px`;
-  const last=S.sel[S.sel.length-1];
-  center.querySelector('.path').textContent=S.sel.length>1?S.sel.slice(0,-1).join(' + '):(S.sel.length?'All':'');
-  center.querySelector('.big').textContent=S.ready?(last||'All tags'):'Loading…';
+  center.classList.toggle('sel',!!S.sel.length);minis();
+  center.querySelector('.big').textContent=S.ready?'All tags':'Loading…';
   center.querySelector('.cnt').textContent=S.ready?`${fl.length} link${fl.length===1?'':'s'}`:'';
   center.disabled=!S.sel.length;
-  center.setAttribute('aria-label',S.sel.length?'Go back one level':'All tags');
+  center.setAttribute('aria-label',S.sel.length?`${S.sel.join(' + ')}, ${fl.length} links. Go back one level`:'All tags');
   // bubbles
   stage.querySelectorAll('.b').forEach(e=>e.remove());
   let show=tags,more=0;
@@ -199,12 +226,7 @@ function render(){
     b.style.cssText=`left:50%;top:50%;width:${L.d}px;height:${L.d}px`;
     if(it.more){b.innerHTML=`<span class="t">+${more}</span><span class="n">type to filter</span>`;b.onclick=()=>$('tf').focus();b.setAttribute('aria-label',`${more} more tags, use the filter`)}
     else{
-      const pct=Math.round(10+40*it.n/max),ic=S.icons.get(it.t);
-      if(ic){b.classList.add('ic');b.style.backgroundImage=cssUrl(ic)}
-      else{
-        b.style.background=`color-mix(in srgb,var(--acc) ${pct}%,var(--card))`;
-        b.innerHTML=`<span class="t">${esc(it.t)}</span><span class="n">${it.n}</span>`;
-      }
+      paint(b,it.t,Math.round(10+40*it.n/max),it.n);
       b.title=`${it.t} · ${it.n} link${it.n===1?'':'s'}`;
       b.setAttribute('aria-label',`${it.t}, ${it.n} links`);
       b.onclick=()=>pick(it.t,b);
@@ -265,11 +287,11 @@ $('tabTags').onclick=()=>tab('tags');
 
 function pick(t,el){
   if(S.sel.includes(t))return;
-  const L=slots();
   stage.querySelectorAll('.b').forEach(b=>{if(b!==el)b.classList.add('out')});
   svg.querySelectorAll('line').forEach(l=>l.style.opacity=0);
-  if(el){el.style.zIndex=3;el.style.left=L.c+'px';el.style.top=L.c+'px';el.style.width=L.cd+'px';el.style.height=L.cd+'px'}
   S.sel=[...S.sel,t];S.q='';$('tf').value='';
+  center.classList.add('sel');minis(t);
+  if(el){const o=(W-slots().cd)/2;el.style.zIndex=3;paint(el,t,50);dock(el,S.sel.length-1,o,o)}
   setTimeout(go,el&&!matchMedia('(prefers-reduced-motion:reduce)').matches?380:0);
 }
 function back(){if(S.sel.length){S.sel=S.sel.slice(0,-1);go()}}

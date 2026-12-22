@@ -53,6 +53,7 @@ Check with `command -v docker`; with Podman, use `podman compose` and add `--for
 - 0008 Tag rename and icon URL, edited in a Tags tab
 - 0009 Import and export as JSON, including tags and icon URLs
 - 0010 Map fills the first screen, lists below, no header
+- 0011 Selected tags float as small circles inside the centre
 
 ## Open questions / ideas
 - Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today

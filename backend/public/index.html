@@ -23,32 +23,16 @@ button{cursor:pointer}
 <body>
 
 <style>
-header{max-width:1240px;margin:0 auto;padding:24px 16px 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
-header h1{font-size:clamp(32px,5vw,48px)}
-header p{margin:6px 0 0;color:var(--mute)}
-#crumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:1240px;margin:0 auto;padding:8px 16px}
+#stageWrap{position:relative;height:100svh;padding:0 16px;display:grid;place-items:center}
+#stage{position:relative;width:min(100%,680px,100svh - 112px);aspect-ratio:1;user-select:none}
+#crumbs{position:absolute;top:8px;left:16px;right:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #crumbs button{min-height:36px;border:0;background:none;padding:0 6px;border-radius:8px;color:var(--mute)}
 #crumbs button:last-child{color:var(--ink);font-weight:500}
 #crumbs span{color:var(--mute)}
-</style>
-<header>
-  <div>
-    <h1>Link map</h1>
-    <p>Click a tag to zoom in. The ring shows only tags that share links with your selection.</p>
-  </div>
-  <label style="display:flex;flex-direction:column;gap:4px;width:min(100%,320px)">
-    <span style="font-size:14px;color:var(--mute)">Filter tags (press / to focus, Enter to pick the first)</span>
-    <input id="tf" type="search" placeholder="e.g. git" autocomplete="off" style="min-height:44px;font-size:16px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card)">
-  </label>
-</header>
-<nav id="crumbs" aria-label="Selected tags"></nav>
-
-<style>
-main{max-width:1240px;margin:0 auto;padding:0 16px 48px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
-#stageWrap{position:sticky;top:12px}
-@media(max-width:900px){#stageWrap{position:static}}
-#stage{position:relative;width:100%;max-width:680px;aspect-ratio:1;margin:0 auto;user-select:none}
+/* filter: only visible while focused or filled */
+#tf{position:fixed;z-index:4;top:8px;left:50%;translate:-50%;width:min(320px,100% - 32px);min-height:44px;font-size:16px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card)}
+#tf:placeholder-shown:not(:focus){opacity:0;pointer-events:none}
+#lists{max-width:860px;margin:0 auto;padding:16px 16px 48px}
 #stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #stage line{stroke:var(--line);stroke-width:1.5;transition:opacity .35s}
 .b,#center{position:absolute;transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:left .4s cubic-bezier(.3,.7,.2,1),top .4s cubic-bezier(.3,.7,.2,1),width .4s,height .4s,opacity .3s,scale .4s}
@@ -63,10 +47,12 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 48px;display:grid;grid-templa
 #center .path{font-size:13px;opacity:.7;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #center .big{font-size:clamp(17px,2.6vw,26px);font-weight:600;line-height:1.1;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #center .cnt{font-size:13px;opacity:.75;margin-top:4px}
-#hint{text-align:center;color:var(--mute);font-size:14px;margin:8px 0 0;min-height:22px}
+#hint{position:absolute;bottom:12px;left:16px;right:16px;text-align:center;color:var(--mute);font-size:14px;line-height:1.3;margin:0}
 </style>
 <main>
 <section id="stageWrap" aria-label="Tag map">
+  <nav id="crumbs" aria-label="Selected tags"></nav>
+  <input id="tf" type="search" placeholder="Filter tags, Enter picks the first" aria-label="Filter tags" autocomplete="off">
   <div id="stage">
     <svg id="lines" aria-hidden="true"></svg>
     <button id="center" type="button" aria-label="Go back one level"><span class="path"></span><span class="big">Loading…</span><span class="cnt"></span></button>
@@ -103,7 +89,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var
 #bulk{width:100%;min-height:140px;font-family:ui-monospace,monospace;font-size:14px}
 #status{font-size:14px;color:var(--mute);min-height:20px;margin:8px 0 0}
 </style>
-<div>
+<div id="lists">
 <div id="tabs" role="tablist">
   <button type="button" role="tab" id="tabLinks" aria-controls="panel" aria-selected="true">Links</button>
   <button type="button" role="tab" id="tabTags" aria-controls="tagPanel" aria-selected="false">Tags</button>
@@ -149,7 +135,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var
 </style>
 <section id="tagPanel" role="tabpanel" aria-label="Tags" hidden>
   <div class="head"><h2 id="th">Tags</h2></div>
-  <p class="note">Rename a tag, or give it an icon by pasting an image URL. A tag with an icon shows just the image in the map. The filter above narrows this list too.</p>
+  <p class="note">Rename a tag, or give it an icon by pasting an image URL. A tag with an icon shows just the image in the map. Press / to filter this list and the map.</p>
   <ul id="tagList"></ul>
   <p id="tstatus" role="status"></p>
 </section>
@@ -228,13 +214,13 @@ function render(){
     lines+=`<line x1="${L.c}" y1="${L.c}" x2="${x}" y2="${y}"/>`;
   });
   svg.setAttribute('viewBox',`0 0 ${W} ${W}`);svg.innerHTML=lines;
-  $('hint').textContent=!S.ready?'':S.links.length===0?'No links yet: add one to start the map.':tags.length===0?(S.q?'No tags match the filter.':'No further tags to narrow by. These links are the end of this branch.'):S.sel.length?'Click the centre or press Esc to go back.':'';
+  $('hint').textContent=!S.ready?'':S.links.length===0?'No links yet: scroll down and add one to start the map.':tags.length===0?(S.q?'No tags match the filter.':'No further tags to narrow by. The links below are the end of this branch.'):S.sel.length?'Click the centre or press Esc to go back. Scroll down for the links.':'Click a tag to zoom in, or press / to filter. Scroll down for links and tags.';
   crumbs();list(fl);
 }
 
 function crumbs(){
   const c=$('crumbs');
-  c.innerHTML=['All',...S.sel].map((t,i)=>`${i?'<span>›</span>':''}<button type="button" data-lv="${i}">${esc(t)}</button>`).join('');
+  c.innerHTML=!S.sel.length?'':['All',...S.sel].map((t,i)=>`${i?'<span>›</span>':''}<button type="button" data-lv="${i}">${esc(t)}</button>`).join('');
   c.querySelectorAll('button').forEach(b=>b.onclick=()=>{S.sel=S.sel.slice(0,+b.dataset.lv);go()});
 }
 
@@ -295,7 +281,7 @@ $('tf').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=ringTags(filt
 addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
   if(e.key==='/'&&!typing){e.preventDefault();$('tf').focus()}
-  else if(e.key==='Escape'){if(typing&&document.activeElement.value){return}back()}
+  else if(e.key==='Escape'){if(typing&&document.activeElement.value){return}if(document.activeElement===$('tf')){$('tf').blur();return}back()}
 });
 $('list').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -370,7 +356,7 @@ async function load(){
     S.icons=new Map(tags.filter(t=>t.icon).map(t=>[t.tag,t.icon]));
     S.sel=S.sel.filter(t=>S.links.some(l=>l.tags.includes(t)));
     S.ready=true;render();tagList();
-  }catch(err){S.ready=true;render();say('Couldn’t load links: '+err.message)}
+  }catch(err){S.ready=true;render();say($('hint').textContent='Couldn’t load links: '+err.message)}
 }
 async function save(id,data){
   try{await api(id?'PUT':'POST',id?'/links/'+encodeURIComponent(id):'/links',data);await load();say('Saved.');return true}

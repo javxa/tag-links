@@ -40,6 +40,10 @@ button{cursor:pointer}
 .b:hover{border-color:var(--acc)}
 .b .n{font-size:13px;color:var(--mute)}
 .b .t,.mini .t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+a.b{text-decoration:none}
+a.b .t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--rows);white-space:normal;overflow-wrap:anywhere}
+.badge{position:absolute;left:85.4%;top:14.6%;transform:translate(-50%,-50%);min-width:22px;height:22px;padding:0 6px;border-radius:11px;display:grid;place-items:center;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;line-height:1;box-shadow:0 0 0 2px var(--bg)}
+@media(max-width:560px){.badge{left:92%;top:8%;min-width:18px;height:18px;padding:0 5px;font-size:10px}}
 .b.more{border-style:dashed;background:transparent}
 .ic{background:#141517 center/cover no-repeat}
 .b.out{opacity:0;scale:.4}
@@ -157,11 +161,21 @@ let W=600;
 const stage=$('stage'),svg=$('lines'),center=$('center');
 
 function filtered(){return S.links.filter(l=>S.sel.every(t=>l.tags.includes(t)))}
+// [tag, link count, the link if it's the only one], most used first.
+// Tags on every remaining link are left out: they don't narrow anything (a single remaining link still gets its bubble)
 function ringTags(fl){
-  const m=new Map();
-  for(const l of fl)for(const t of l.tags)if(!S.sel.includes(t))m.set(t,(m.get(t)||0)+1);
+  const m=new Map(),only=new Map();
+  for(const l of fl)for(const t of l.tags)if(!S.sel.includes(t))m.set(t,[t,(m.get(t)?.[1]||0)+1,l]);
   const q=S.q.trim().toLowerCase();
-  return [...m].filter(([t])=>!q||t.includes(q)).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  const rows=[...m.values()].map(([t,n,l])=>[t,n,n===1&&/^https?:/i.test(l.url)?l:null]).filter(([t,n])=>(n<fl.length||n===1)&&(!q||t.includes(q))).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  // several tags can lead to the same single link: keep one bubble for it, preferably one with an icon
+  for(const x of rows)if(x[2]){const o=only.get(x[2]);if(!o||!S.icons.has(o[0])&&S.icons.has(x[0]))only.set(x[2],x)}
+  return rows.filter(x=>!x[2]||only.get(x[2])===x);
+}
+// a link's name in the map: its tags that aren't selected or on every remaining link, rarest first; else its title
+function linkName(l,fl){
+  const n=t=>fl.filter(x=>x.tags.includes(t)).length;
+  return l.tags.filter(t=>!S.sel.includes(t)&&n(t)<fl.length).sort((a,b)=>n(a)-n(b)||a.localeCompare(b)).join(' + ')||l.title;
 }
 function slots(){
   const c=W/2,d=Math.max(54,Math.min(92,W*.13)),cd=Math.max(96,Math.min(200,W*.3)),out=[];
@@ -174,12 +188,12 @@ function slots(){
 }
 
 // a tag's look: its icon, or its name on a tinted circle
-function paint(e,t,pct,n){
+function paint(e,t,pct,n,label=t){
   const ic=S.icons.get(t);
   e.classList.toggle('ic',!!ic);
   e.style.background=ic?'':`color-mix(in srgb,var(--acc) ${pct}%,var(--card))`;
   e.style.backgroundImage=ic?cssUrl(ic):'';
-  e.innerHTML=ic?'':`<span class="t">${esc(t)}</span>${n?`<span class="n">${n}</span>`:''}`;
+  e.innerHTML=(ic?'':`<span class="t">${esc(label)}</span>`)+(n?`<span class="badge">${n}</span>`:'');
 }
 // move e to the k:th of the selected tags' places in the centre circle; x0,y0 is the circle's top left
 function dock(e,k,x0=0,y0=0){
@@ -211,7 +225,7 @@ function render(){
   let show=tags,more=0;
   if(tags.length>L.total){show=tags.slice(0,L.total-1);more=tags.length-show.length}
   const max=Math.max(1,...show.map(x=>x[1]));
-  const items=show.map(([t,n])=>({t,n}));
+  const items=show.map(([t,n,link])=>({t,n,link}));
   if(more)items.push({more});
   const pos=[];let i=0;
   for(const ring of L.rings){
@@ -221,10 +235,16 @@ function render(){
   }
   let lines='';
   items.forEach((it,k)=>{
-    const [x,y]=pos[k],b=document.createElement('button');
-    b.type='button';b.className='b out'+(it.more?' more':'');
+    const [x,y]=pos[k],b=document.createElement(it.link?'a':'button');
+    if(!it.link)b.type='button';b.className='b out'+(it.more?' more':'');
     b.style.cssText=`left:50%;top:50%;width:${L.d}px;height:${L.d}px`;
     if(it.more){b.innerHTML=`<span class="t">+${more}</span><span class="n">type to filter</span>`;b.onclick=()=>$('tf').focus();b.setAttribute('aria-label',`${more} more tags, use the filter`)}
+    else if(it.link){
+      paint(b,fl.length>1&&it.t,Math.round(10+40*it.n/max),'↗',linkName(it.link,fl));
+      b.style.setProperty('--rows',L.d<80?2:3);
+      b.href=it.link.url;b.target='_blank';b.rel='noopener noreferrer';
+      b.title=`${it.link.title} · ${it.link.tags.join(', ')}`;b.setAttribute('aria-label',`Open ${it.link.title}, tagged ${it.link.tags.join(', ')}`);
+    }
     else{
       paint(b,it.t,Math.round(10+40*it.n/max),it.n);
       b.title=`${it.t} · ${it.n} link${it.n===1?'':'s'}`;
@@ -299,7 +319,7 @@ function go(){S.confirm=null;render()}
 
 center.onclick=back;
 $('tf').addEventListener('input',e=>{S.q=e.target.value;render();tagList()});
-$('tf').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=ringTags(filtered())[0];if(t)pick(t[0],[...stage.querySelectorAll('.b')].find(b=>b.title.startsWith(t[0]+' ·')))}});
+$('tf').addEventListener('keydown',e=>{if(e.key==='Enter')stage.querySelector('.b')?.click()});
 addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
   if(e.key==='/'&&!typing){e.preventDefault();$('tf').focus()}

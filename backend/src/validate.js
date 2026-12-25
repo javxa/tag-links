@@ -50,7 +50,8 @@ export function parseLink(body) {
   return { title, url: normUrl(body?.url), tags: normTags(body?.tags) };
 }
 
-// A tag's name and icon URL; an empty or missing icon becomes null.
+// A tag's name, icon URL and parent tag name; an empty or missing icon or parent becomes null.
 export function parseTag(body) {
-  return { name: normTagName(body?.name), icon: String(body?.icon ?? '').trim() ? normUrl(body.icon) : null };
+  const opt = (v, norm) => (String(v ?? '').trim() ? norm(v) : null);
+  return { name: normTagName(body?.name), icon: opt(body?.icon, normUrl), parent: opt(body?.parent, normTagName) };
 }

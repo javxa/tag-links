@@ -10,10 +10,10 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 
 app.use(express.json({ limit: '2mb' }));
 
-const COLS = 'id, title, url, tags, created_at AS "createdAt", updated_at AS "updatedAt"';
+const COLS = 'id, title, url, tags, all_tags AS "allTags", created_at AS "createdAt", updated_at AS "updatedAt"';
 
-// Ids of links that have ALL the tag keys in $1.
-const HAS_ALL = `SELECT lt.link_id FROM link_tags lt JOIN tags t ON t.id = lt.tag_id
+// Ids of links that have ALL the tag keys in $1, inherited parent tags included.
+const HAS_ALL = `SELECT lt.link_id FROM link_tags_all lt JOIN tags t ON t.id = lt.tag_id
                   WHERE t.key = ANY($1) GROUP BY lt.link_id HAVING count(*) = cardinality($1)`;
 
 // Insert (no id) or update a link and its tags with client c; returns the id, or undefined if not found.
@@ -32,6 +32,12 @@ const saveLink = (l, id) =>
     const savedId = await writeLink(c, l, id);
     return savedId && (await c.query(`SELECT ${COLS} FROM links_v WHERE id = $1`, [savedId])).rows[0];
   });
+
+// Put a tag under a parent (null = none), creating the parent if it doesn't exist yet.
+async function setParent(c, name, parent) {
+  if (parent) await c.query('INSERT INTO tags (name) VALUES ($1) ON CONFLICT (key) DO NOTHING', [parent]);
+  await c.query('UPDATE tags SET parent_id = (SELECT id FROM tags WHERE key = lower($2)) WHERE key = lower($1)', [name, parent]);
+}
 
 // --- Health -----------------------------------------------------------------
 
@@ -79,8 +85,8 @@ app.delete('/api/links/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// POST /api/links/import  body: { links: [{ title, url, tags }], tags: [{ name, icon }] }  (all or nothing)
-// Links are always added. Tags that already exist keep their name, and their icon unless the file has one.
+// POST /api/links/import  body: { links: [{ title, url, tags }], tags: [{ name, icon, parent }] }  (all or nothing)
+// Links are always added. Tags that already exist keep their name, and their icon and parent unless the file has one.
 app.post('/api/links/import', async (req, res) => {
   const { links, tags = [] } = req.body ?? {};
   if (!Array.isArray(links) || !Array.isArray(tags)) throw new ValidationError('Expected { "links": [...], "tags": [...] }');
@@ -103,6 +109,7 @@ app.post('/api/links/import', async (req, res) => {
         [t.name, t.icon],
       );
     }
+    for (const t of newTags) if (t.parent) await setParent(c, t.name, t.parent);
     for (const l of newLinks) await writeLink(c, l);
   });
   res.status(201).json({ imported: newLinks.length });
@@ -110,31 +117,32 @@ app.post('/api/links/import', async (req, res) => {
 
 // --- Tags -------------------------------------------------------------------
 
-// GET /api/tags          -> all tags in use, with counts and icon URLs
+// GET /api/tags          -> all tags in use, with counts, icon URLs and parents
 // GET /api/tags?tags=a,b -> tags co-occurring with the selection
 app.get('/api/tags', async (req, res) => {
   const sel = normTags(req.query.tags ?? '');
   const { rows } = await pool.query(
-    `SELECT t.name AS tag, count(*)::int AS count, t.icon_url AS icon
-       FROM link_tags lt JOIN tags t ON t.id = lt.tag_id
+    `SELECT t.name AS tag, count(*)::int AS count, t.icon_url AS icon, p.name AS parent
+       FROM link_tags_all lt JOIN tags t ON t.id = lt.tag_id LEFT JOIN tags p ON p.id = t.parent_id
       WHERE (cardinality($1::text[]) = 0 OR lt.link_id IN (${HAS_ALL})) AND NOT (t.key = ANY($1))
-      GROUP BY t.id
+      GROUP BY t.id, p.id
       ORDER BY count DESC, t.key`,
     [sel],
   );
   res.json(rows);
 });
 
-// PUT /api/tags/:key  body: { name, icon }  -> rename a tag and set its icon URL (empty clears it)
+// PUT /api/tags/:key  body: { name, icon, parent }  -> rename a tag, set its icon URL and parent tag (empty clears them)
 app.put('/api/tags/:key', async (req, res) => {
-  const { name, icon } = parseTag(req.body);
+  const { name, icon, parent } = parseTag(req.body);
   try {
-    const { rows } = await pool.query(
-      'UPDATE tags SET name = $2, icon_url = $3 WHERE key = lower($1) RETURNING name AS tag, icon_url AS icon',
-      [req.params.key, name, icon],
-    );
-    if (!rows.length) return res.status(404).json({ error: 'Not found' });
-    res.json(rows[0]);
+    const found = await tx(async (c) => {
+      const { rowCount } = await c.query('UPDATE tags SET name = $2, icon_url = $3 WHERE key = lower($1)', [req.params.key, name, icon]);
+      if (rowCount) await setParent(c, name, parent);
+      return rowCount;
+    });
+    if (!found) return res.status(404).json({ error: 'Not found' });
+    res.json({ tag: name, icon, parent });
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ error: `A tag named "${name}" already exists` });
     throw e;
@@ -149,6 +157,7 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 app.use((err, _req, res, _next) => {
   if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
+  if (err?.code === 'TL001') return res.status(400).json({ error: err.message }); // parent loop, see V4
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
   console.error(err);
   res.status(500).json({ error: 'Internal server error' });

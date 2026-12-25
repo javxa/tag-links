@@ -31,9 +31,9 @@ Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has
 
 ## Data model
 - `links(id uuid, title, url, created_at, updated_at)`
-- `tags(id bigint, name, key, icon_url)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`. `icon_url` (nullable, http/https) replaces the tag's circle in the map with that image.
-- `link_tags(link_id, tag_id)` join table.
-- View `links_v` = links + `tags` (array of names); function `set_link_tags(link_id, names[])` writes a link's tags.
+- `tags(id bigint, name, key, icon_url, parent_id)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`. `icon_url` (nullable, http/https) replaces the tag's circle in the map with that image. `parent_id` (nullable) puts a tag under another: the UI hides it until the parent is selected.
+- `link_tags(link_id, tag_id)` join table. View `link_tags_all` adds the ancestors of each link's tags; use it for filtering and counting.
+- View `links_v` = links + `tags` (array of names) + `all_tags` (with ancestors); function `set_link_tags(link_id, names[])` writes a link's tags.
 "Has all of these tags" = `HAS_ALL` in `server.js` (match on `key`, `HAVING count(*) = cardinality($1)`).
 
 ## Working agreements for Claude
@@ -56,6 +56,7 @@ Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has
 - 0010 Map fills the first screen, lists below, no header
 - 0011 Selected tags float as small circles inside the centre
 - 0012 A tag with one link left opens that link
+- 0013 Parent tags hide their children, and links inherit them
 
 ## Open questions / ideas
 - Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today

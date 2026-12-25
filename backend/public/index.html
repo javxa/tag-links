@@ -121,7 +121,7 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var
   <p id="empty" hidden></p>
   <details>
     <summary>Import and export</summary>
-    <p style="font-size:14px;color:var(--mute);margin:6px 0">JSON with your links, tags and tag icon URLs. Importing adds to what’s already here.</p>
+    <p style="font-size:14px;color:var(--mute);margin:6px 0">JSON with your links, tags, tag icon URLs and parents. Importing adds to what’s already here.</p>
     <textarea id="bulk" aria-label="JSON to import" placeholder='{"tags":[{"name":"github","icon":"https://github.com/favicon.ico"}],"links":[{"title":"Payments repo","url":"https://github.com/acme/payments","tags":["payments","github"]}]}'></textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       <button class="btn pri" id="impBtn" type="button">Import JSON</button>
@@ -134,16 +134,16 @@ summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var
 <style>
 #tagPanel .note{margin:0 0 8px;font-size:14px;color:var(--mute)}
 #tagList{list-style:none;margin:0;padding:0}
-#tagList form{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.5fr) auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-#tagList input{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+#tagList form{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+#tagList input,#tagList select{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:15px}
 #tagList .btn{min-height:40px}
 .ico{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:color-mix(in srgb,var(--acc) 20%,var(--card)) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--mute)}
 .ico.has{background-color:#141517}
-@media(max-width:560px){#tagList form{grid-template-columns:44px minmax(0,1fr) auto}#tagList input[name=ticon]{grid-column:2}}
+@media(max-width:560px){#tagList form{grid-template-columns:44px minmax(0,1fr) auto}#tagList input[name=ticon],#tagList select{grid-column:2}}
 </style>
 <section id="tagPanel" role="tabpanel" aria-label="Tags" hidden>
   <div class="head"><h2 id="th">Tags</h2></div>
-  <p class="note">Rename a tag, or give it an icon by pasting an image URL. A tag with an icon shows just the image in the map. Press / to filter this list and the map.</p>
+  <p class="note">Rename a tag, or give it an icon by pasting an image URL. A tag with an icon shows just the image in the map. A tag with a parent stays hidden until the parent is selected, and its links count as tagged with the parent too. Press / to filter this list and the map.</p>
   <ul id="tagList"></ul>
   <p id="tstatus" role="status"></p>
 </section>
@@ -156,26 +156,30 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const normTags=s=>[...new Set(String(s).split(',').map(t=>t.trim().toLowerCase().replace(/\s+/g,'-')).filter(Boolean))];
 const cssUrl=u=>`url(${JSON.stringify(u)})`;
-const S={links:[],tags:[],icons:new Map(),sel:[],q:'',tab:'links',ready:false,edit:null,confirm:null,busy:false};
+// links: own = tags set on the link, tags = those plus their parents
+const S={links:[],tags:[],icons:new Map(),parents:new Map(),sel:[],q:'',tab:'links',ready:false,edit:null,confirm:null,busy:false};
 let W=600;
 const stage=$('stage'),svg=$('lines'),center=$('center');
 
 function filtered(){return S.links.filter(l=>S.sel.every(t=>l.tags.includes(t)))}
+// a tag with a parent only shows once that parent is selected
+const shown=(t,sel=S.sel)=>!S.parents.has(t)||sel.includes(S.parents.get(t));
 // [tag, link count, the link if it's the only one], most used first.
-// Tags on every remaining link are left out: they don't narrow anything (a single remaining link still gets its bubble)
+// Tags on every remaining link are left out: they don't narrow anything
+// (except a parent of tags still hidden, and a single remaining link still gets its bubble)
 function ringTags(fl){
-  const m=new Map(),only=new Map();
-  for(const l of fl)for(const t of l.tags)if(!S.sel.includes(t))m.set(t,[t,(m.get(t)?.[1]||0)+1,l]);
+  const m=new Map(),only=new Map(),opens=new Set(fl.flatMap(l=>l.tags.map(t=>S.parents.get(t))));
+  for(const l of fl)for(const t of l.tags)if(!S.sel.includes(t)&&shown(t))m.set(t,[t,(m.get(t)?.[1]||0)+1,l]);
   const q=S.q.trim().toLowerCase();
-  const rows=[...m.values()].map(([t,n,l])=>[t,n,n===1&&/^https?:/i.test(l.url)?l:null]).filter(([t,n])=>(n<fl.length||n===1)&&(!q||t.includes(q))).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  const rows=[...m.values()].map(([t,n,l])=>[t,n,n===1&&/^https?:/i.test(l.url)?l:null]).filter(([t,n])=>(n<fl.length||n===1||opens.has(t))&&(!q||t.toLowerCase().includes(q))).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   // several tags can lead to the same single link: keep one bubble for it, preferably one with an icon
   for(const x of rows)if(x[2]){const o=only.get(x[2]);if(!o||!S.icons.has(o[0])&&S.icons.has(x[0]))only.set(x[2],x)}
   return rows.filter(x=>!x[2]||only.get(x[2])===x);
 }
-// a link's name in the map: its tags that aren't selected or on every remaining link, rarest first; else its title
+// a link's name in the map: its visible tags that aren't selected or on every remaining link, rarest first; else its title
 function linkName(l,fl){
   const n=t=>fl.filter(x=>x.tags.includes(t)).length;
-  return l.tags.filter(t=>!S.sel.includes(t)&&n(t)<fl.length).sort((a,b)=>n(a)-n(b)||a.localeCompare(b)).join(' + ')||l.title;
+  return l.tags.filter(t=>!S.sel.includes(t)&&shown(t)&&n(t)<fl.length).sort((a,b)=>n(a)-n(b)||a.localeCompare(b)).join(' + ')||l.title;
 }
 function slots(){
   const c=W/2,d=Math.max(54,Math.min(92,W*.13)),cd=Math.max(96,Math.min(200,W*.3)),out=[];
@@ -243,7 +247,8 @@ function render(){
       paint(b,fl.length>1&&it.t,Math.round(10+40*it.n/max),'↗',linkName(it.link,fl));
       b.style.setProperty('--rows',L.d<80?2:3);
       b.href=it.link.url;b.target='_blank';b.rel='noopener noreferrer';
-      b.title=`${it.link.title} · ${it.link.tags.join(', ')}`;b.setAttribute('aria-label',`Open ${it.link.title}, tagged ${it.link.tags.join(', ')}`);
+      const tg=it.link.tags.filter(t=>shown(t)).join(', ');
+      b.title=`${it.link.title} · ${tg}`;b.setAttribute('aria-label',`Open ${it.link.title}, tagged ${tg}`);
     }
     else{
       paint(b,it.t,Math.round(10+40*it.n/max),it.n);
@@ -273,13 +278,13 @@ function list(fl){
     const ok=/^https?:\/\//i.test(l.url);
     const head=ok?`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)}</a>`:`<span style="font-weight:500">${esc(l.title)}</span>`;
     const host=ok?(()=>{try{const u=new URL(l.url);return u.host+u.pathname.replace(/\/$/,'')}catch{return l.url}})():l.url+' (copy to open)';
-    return `<li><div>${head}<div class="u">${esc(host)}</div></div><div class="acts">${ok?'':`<button type="button" data-copy="${esc(l.id)}">Copy</button>`}<button type="button" data-ed="${esc(l.id)}">Edit</button><button type="button" data-del="${esc(l.id)}" class="${S.confirm===l.id?'warn':''}">${S.confirm===l.id?'Confirm delete':'Delete'}</button></div><div class="tags">${l.tags.map(t=>`<button type="button" class="chip${S.sel.includes(t)?' on':''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div></li>`;
+    return `<li><div>${head}<div class="u">${esc(host)}</div></div><div class="acts">${ok?'':`<button type="button" data-copy="${esc(l.id)}">Copy</button>`}<button type="button" data-ed="${esc(l.id)}">Edit</button><button type="button" data-del="${esc(l.id)}" class="${S.confirm===l.id?'warn':''}">${S.confirm===l.id?'Confirm delete':'Delete'}</button></div><div class="tags">${l.tags.filter(t=>shown(t)).map(t=>`<button type="button" class="chip${S.sel.includes(t)?' on':''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div></li>`;
   }).join('');
   $('empty').hidden=!!rows.length||!S.ready;
   $('empty').textContent=S.links.length?'No links match.':'Your links will show up here.';
 }
 
-// tags tab: rename and set icon URLs
+// tags tab: rename, set icon URLs and parents
 function tagList(){
   const q=S.q.trim().toLowerCase(),rows=S.tags.filter(t=>!q||t.tag.toLowerCase().includes(q));
   $('th').textContent=`Tags (${S.tags.length})`;
@@ -287,13 +292,21 @@ function tagList(){
     <span class="ico${t.icon?' has':''}" title="${t.count} link${t.count===1?'':'s'}"${t.icon?` style="background-image:${esc(cssUrl(t.icon))}"`:''}>${t.icon?'':t.count}</span>
     <input name="tname" value="${esc(t.tag)}" aria-label="Name of tag ${esc(t.tag)}" required maxlength="64">
     <input name="ticon" value="${esc(t.icon||'')}" aria-label="Icon URL for ${esc(t.tag)}" placeholder="Icon URL (optional)">
+    <select name="tparent" aria-label="Parent of ${esc(t.tag)}"><option value="">No parent</option>${S.tags.filter(p=>p!==t).map(p=>`<option${p.tag===t.parent?' selected':''}>${esc(p.tag)}</option>`).join('')}<option value=",new">New tag…</option></select>
     <button class="btn" type="submit">Save</button></form></li>`).join('')||`<li style="color:var(--mute);padding:12px 0">${S.tags.length?'No tags match the filter.':'Tags show up here once links have them.'}</li>`;
 }
+// "New tag…" (a comma can't be in a real name): ask for a name, the tag is created on Save
+$('tagList').addEventListener('change',e=>{
+  if(e.target.value!==',new')return;
+  const n=(prompt('Name of the new parent tag')||'').trim();
+  if(n)e.target.add(new Option(n,n),1);
+  e.target.selectedIndex=n?1:Math.max(0,[...e.target.options].findIndex(o=>o.defaultSelected));
+});
 $('tagList').addEventListener('submit',async e=>{
   e.preventDefault();
   const f=e.target,old=f.dataset.name,name=f.tname.value.trim().replace(/\s+/g,'-');
   try{
-    await api('PUT','/tags/'+encodeURIComponent(f.dataset.key),{name,icon:f.ticon.value.trim()});
+    await api('PUT','/tags/'+encodeURIComponent(f.dataset.key),{name,icon:f.ticon.value.trim(),parent:f.tparent.value});
     S.sel=S.sel.map(t=>t===old?name:t);await load();say(`Saved ${name}.`);
   }catch(err){say('Couldn’t save tag: '+err.message)}
 });
@@ -321,7 +334,7 @@ center.onclick=back;
 $('tf').addEventListener('input',e=>{S.q=e.target.value;render();tagList()});
 $('tf').addEventListener('keydown',e=>{if(e.key==='Enter')stage.querySelector('.b')?.click()});
 addEventListener('keydown',e=>{
-  const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+  const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   if(e.key==='/'&&!typing){e.preventDefault();$('tf').focus()}
   else if(e.key==='Escape'){if(typing&&document.activeElement.value){return}if(document.activeElement===$('tf')){$('tf').blur();return}back()}
 });
@@ -339,7 +352,7 @@ $('list').addEventListener('click',async e=>{
 // form
 function openForm(l){
   S.edit=l?.id||null;
-  $('lt').value=l?.title||'';$('lu').value=l?.url||'';$('lg').value=(l?l.tags:S.sel).join(', ');
+  $('lt').value=l?.title||'';$('lu').value=l?.url||'';$('lg').value=(l?l.own:S.sel.filter(t=>!S.sel.some(s=>S.parents.get(s)===t))).join(', ');
   $('saveBtn').textContent=l?'Save changes':'Save link';
   $('f').classList.add('on');sugg();$('lt').focus();
 }
@@ -347,14 +360,14 @@ function closeForm(){$('f').classList.remove('on');$('f').reset();S.edit=null}
 function sugg(){
   const have=normTags($('lg').value),last=($('lg').value.split(',').pop()||'').trim().toLowerCase();
   const all=new Map();for(const l of S.links)for(const t of l.tags)all.set(t,(all.get(t)||0)+1);
-  const opts=[...all].filter(([t])=>!have.includes(t)&&(!last||t.includes(last))).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  const opts=[...all].filter(([t])=>!have.includes(t.toLowerCase())&&(!last||t.toLowerCase().includes(last))).sort((a,b)=>b[1]-a[1]).slice(0,12);
   $('sugg').innerHTML=opts.map(([t])=>`<button type="button" class="chip" data-s="${esc(t)}">+ ${esc(t)}</button>`).join('');
 }
 $('lg').addEventListener('input',sugg);
 $('sugg').addEventListener('click',e=>{
   const b=e.target.closest('[data-s]');if(!b)return;
   const parts=$('lg').value.split(',');const last=(parts[parts.length-1]||'').trim().toLowerCase();
-  if(last&&b.dataset.s.includes(last))parts.pop();
+  if(last&&b.dataset.s.toLowerCase().includes(last))parts.pop();
   $('lg').value=[...parts.map(s=>s.trim()).filter(Boolean),b.dataset.s].join(', ')+', ';
   $('lg').focus();sugg();
 });
@@ -379,7 +392,7 @@ $('impBtn').onclick=async()=>{
   }catch(err){say('Import failed, nothing was saved: '+err.message)}
 };
 $('expBtn').onclick=async()=>{
-  const txt=JSON.stringify({tags:S.tags.map(t=>({name:t.tag,icon:t.icon})),links:S.links.map(({title,url,tags})=>({title,url,tags}))},null,2);
+  const txt=JSON.stringify({tags:S.tags.map(t=>({name:t.tag,icon:t.icon,parent:t.parent})),links:S.links.map(({title,url,own})=>({title,url,tags:own}))},null,2);
   try{await navigator.clipboard.writeText(txt);say(`Copied ${S.links.length} links and ${S.tags.length} tags as JSON.`)}catch{$('bulk').value=txt;say('Copy was blocked, so the JSON is in the box above to select.')}
 };
 
@@ -393,10 +406,11 @@ async function api(method,path,body){
 async function load(){
   try{
     const [rows,tags]=await Promise.all([api('GET','/links'),api('GET','/tags')]);
-    S.links=rows.map(x=>({id:x.id,title:String(x.title),url:String(x.url),tags:(x.tags||[]).map(String)}));
+    S.links=rows.map(x=>({id:x.id,title:String(x.title),url:String(x.url),own:x.tags,tags:x.allTags}));
     S.tags=tags.sort((a,b)=>a.tag.localeCompare(b.tag));
     S.icons=new Map(tags.filter(t=>t.icon).map(t=>[t.tag,t.icon]));
-    S.sel=S.sel.filter(t=>S.links.some(l=>l.tags.includes(t)));
+    S.parents=new Map(tags.filter(t=>t.parent).map(t=>[t.tag,t.parent]));
+    S.sel=S.sel.reduce((a,t)=>shown(t,a)&&S.links.some(l=>l.tags.includes(t))?[...a,t]:a,[]);
     S.ready=true;render();tagList();
   }catch(err){S.ready=true;render();say($('hint').textContent='Couldn’t load links: '+err.message)}
 }

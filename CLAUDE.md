@@ -16,6 +16,7 @@ The owner wants to write and maintain as little code as possible.
 
 ## Layout
 - `docker-compose.yml`: postgres → flyway (one-shot migrate) → backend
+- `restart.sh`: rebuild + restart with Docker or Podman, waits for health; the `restart` skill in `.claude/skills/` runs it
 - `db/migrations/`: Flyway SQL, `V<n>__<description>.sql`. Never edit an applied migration; add a new one.
 - `backend/src/server.js`: Express 5 REST API + static files
 - `backend/src/db.js`: pg pool and `tx()` transaction helper
@@ -24,9 +25,9 @@ The owner wants to write and maintain as little code as possible.
 - `docs/decisions/`: decision records (ADRs)
 
 ## Run
-`docker compose up -d --build` → http://localhost:3000. More in README.md.
+`./restart.sh` (or the `restart` skill) → http://localhost:3000. More in README.md.
 Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has Podman, their Windows PC at home has Docker).
-Check with `command -v docker`; with Podman, use `podman compose` and add `--force-recreate` when rebuilding.
+`restart.sh` picks the right one; for other commands check `command -v docker` and otherwise use `podman compose`.
 
 ## Data model
 - `links(id uuid, title, url, created_at, updated_at)`

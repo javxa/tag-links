@@ -16,6 +16,7 @@ narrow down, then click the centre (or press Esc) to go back.
 ```
 .
 ├── docker-compose.yml
+├── restart.sh              # rebuild + restart, Docker or Podman
 ├── .env.example
 ├── db/migrations/          # Flyway SQL migrations (V1__..., V2__..., ...)
 └── backend/
@@ -32,15 +33,14 @@ narrow down, then click the centre (or press Esc) to go back.
 
 ```sh
 cp .env.example .env        # optional: change password/ports
-docker compose up -d --build
+./restart.sh
 open http://localhost:3000
 ```
 
 Start-up order: `db` (waits until healthy), then `flyway migrate` (exits 0), then `backend`.
 Docker is the preferred runtime. Where Docker isn't installed, use Podman: swap `docker compose`
-for `podman compose` in every command here. When rebuilding with Podman, add `--force-recreate`,
-or it restarts the old container instead of using the new image:
-`podman compose up -d --build --force-recreate`.
+for `podman compose` in every command here. `./restart.sh` picks the right one, rebuilds, restarts
+and waits until the app answers; run it after any change (in Git Bash on Windows). Your data is kept.
 
 Postgres is published on `127.0.0.1:5432` for psql or a GUI client
 (`psql postgres://taglinks:taglinks@localhost:5432/taglinks`). Both ports bind to

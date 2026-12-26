@@ -157,7 +157,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const normTags=s=>[...new Set(String(s).split(',').map(t=>t.trim().toLowerCase().replace(/\s+/g,'-')).filter(Boolean))];
 const cssUrl=u=>`url(${JSON.stringify(u)})`;
 // links: own = tags set on the link, tags = those plus their parents
-const S={links:[],tags:[],icons:new Map(),parents:new Map(),sel:[],q:'',tab:'links',ready:false,edit:null,confirm:null,busy:false};
+// sel: the selected tags in order, kept in the URL path (/TSS/clinical-module) so a reload restores them
+const S={links:[],tags:[],icons:new Map(),parents:new Map(),sel:location.pathname.split('/').filter(Boolean).map(decodeURIComponent),q:'',tab:'links',ready:false,edit:null,confirm:null,busy:false};
 let W=600;
 const stage=$('stage'),svg=$('lines'),center=$('center');
 
@@ -328,7 +329,7 @@ function pick(t,el){
   setTimeout(go,el&&!matchMedia('(prefers-reduced-motion:reduce)').matches?380:0);
 }
 function back(){if(S.sel.length){S.sel=S.sel.slice(0,-1);go()}}
-function go(){S.confirm=null;render()}
+function go(){S.confirm=null;history.replaceState(null,'','/'+S.sel.map(encodeURIComponent).join('/'));render()}
 
 center.onclick=back;
 $('tf').addEventListener('input',e=>{S.q=e.target.value;render();tagList()});
@@ -410,8 +411,9 @@ async function load(){
     S.tags=tags.sort((a,b)=>a.tag.localeCompare(b.tag));
     S.icons=new Map(tags.filter(t=>t.icon).map(t=>[t.tag,t.icon]));
     S.parents=new Map(tags.filter(t=>t.parent).map(t=>[t.tag,t.parent]));
-    S.sel=S.sel.reduce((a,t)=>shown(t,a)&&S.links.some(l=>l.tags.includes(t))?[...a,t]:a,[]);
-    S.ready=true;render();tagList();
+    // the path may be typed by hand: match tags in any case, drop unknown, repeated and hidden ones
+    S.sel=S.sel.reduce((a,s)=>{const t=tags.find(x=>x.tag.toLowerCase()===s.toLowerCase())?.tag;return t&&!a.includes(t)&&shown(t,a)?[...a,t]:a},[]);
+    S.ready=true;go();tagList();
   }catch(err){S.ready=true;render();say($('hint').textContent='Couldn’t load links: '+err.message)}
 }
 async function save(id,data){

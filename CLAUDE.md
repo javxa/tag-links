@@ -57,6 +57,7 @@ Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has
 - 0011 Selected tags float as small circles inside the centre
 - 0012 A tag with one link left opens that link
 - 0013 Parent tags hide their children, and links inherit them
+- 0014 Selected tags live in the URL path
 
 ## Open questions / ideas
 - Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today

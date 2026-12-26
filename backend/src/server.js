@@ -39,6 +39,15 @@ async function setParent(c, name, parent) {
   await c.query('UPDATE tags SET parent_id = (SELECT id FROM tags WHERE key = lower($2)) WHERE key = lower($1)', [name, parent]);
 }
 
+// --- Pages ------------------------------------------------------------------
+
+// The UI keeps the selected tags in the path (/TSS/clinical-module), so every page a browser opens is the UI.
+// This comes before the API because "api" can be a tag too; fetch and curl don't ask for HTML and pass through.
+app.get('/*path', (req, res, next) => {
+  if (req.accepts(['json', 'html']) !== 'html') return next();
+  res.vary('Accept').sendFile('index.html', { root: publicDir });
+});
+
 // --- Health -----------------------------------------------------------------
 
 app.get('/api/health', async (_req, res) => {

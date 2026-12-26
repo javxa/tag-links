@@ -2,7 +2,8 @@
 
 A tag-based link manager shown as a zoomable mind map. The centre circle is your current
 tag selection and the ring around it lists every tag that co-occurs with it. Click a tag to
-narrow down, then click the centre (or press Esc) to go back.
+narrow down, then click the centre (or press Esc) to go back. The selection is kept in the URL path
+(`/TSS/clinical-module`), so it survives a reload and can be bookmarked.
 
 ## Stack
 

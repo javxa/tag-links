@@ -1,6 +1,6 @@
 # 0013. Parent tags hide their children, and links inherit them
 
-- Status: accepted
+- Status: accepted (chips in the link list replaced by 0017)
 - Date: 2026-12-25
 
 ## Context

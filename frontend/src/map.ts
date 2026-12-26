@@ -33,6 +33,18 @@ export function isVisible(tag: string, selected: string[], tags: TagsByName): bo
   return !parent || selected.includes(parent);
 }
 
+/** A tag with its ancestors, topmost first. */
+export function getTagPath(tag: string, tags: TagsByName): string[] {
+  const parent = tags.get(tag)?.parent;
+  return parent ? [...getTagPath(parent, tags), tag] : [tag];
+}
+
+/** Paths of a link's tags, without tags that another path already includes as a parent. */
+export function getLinkPaths(link: Link, tags: TagsByName): string[][] {
+  const parents = link.allTags.map((tag) => tags.get(tag)?.parent);
+  return link.allTags.filter((tag) => !parents.includes(tag)).map((tag) => getTagPath(tag, tags));
+}
+
 /** The bubbles around the centre. `links` are the links that match the selection. */
 export function getBubbles(links: Link[], selected: string[], query: string, tags: TagsByName): Bubble[] {
   const linksByTag = new Map<string, Link[]>();

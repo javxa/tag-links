@@ -1,6 +1,7 @@
 <script lang="ts">
   import { deleteLink } from './api.ts';
   import LinkForm from './LinkForm.svelte';
+  import { getLinkPaths } from './map.ts';
   import type { Link } from './map.ts';
   import { app, plural } from './state.svelte.ts';
 
@@ -21,9 +22,11 @@
     return host + pathname.replace(/\/$/, '');
   }
 
-  function addTag(tag: string) {
-    if (app.selected.includes(tag)) return;
-    app.select([...app.selected, tag]);
+  /** Select a tag along with its parents, as a child can't be selected without them. */
+  function addPath(path: string[]) {
+    const added = path.filter((tag) => !app.selected.includes(tag));
+    if (!added.length) return;
+    app.select([...app.selected, ...added]);
     scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -70,13 +73,13 @@
         </button>
       </div>
       <div class="tags">
-        {#each link.allTags.filter((tag) => app.isVisible(tag)) as tag (tag)}
+        {#each getLinkPaths(link, app.tagsByName) as path (path.join('>'))}
           <button
             type="button"
-            class={['chip', { on: app.selected.includes(tag) }]}
-            onclick={() => addTag(tag)}
+            class={['chip', { on: path.every((tag) => app.selected.includes(tag)) }]}
+            onclick={() => addPath(path)}
           >
-            {tag}
+            {path.join('>')}
           </button>
         {/each}
       </div>

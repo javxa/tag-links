@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chooseLayout, getBubbles, getLayout, getPositions, resolveSelection } from './map.ts';
+import { chooseLayout, getBubbles, getLayout, getLinkPaths, getPositions, resolveSelection } from './map.ts';
 import type { Link, Tag } from './map.ts';
 
 const link = (title: string, ...allTags: string[]): Link => ({
@@ -52,6 +52,12 @@ test('a child tag is hidden until its parent is selected', () => {
   const links = [link('1', 'p', 'x'), link('2', 'p', 'x'), link('3', 'p', 'y'), link('4', 'p', 'y')];
   assert.deepEqual(show(links, [], '', tags), ['p×4']);
   assert.deepEqual(show(links, ['p'], '', tags), ['x×2', 'y×2']);
+});
+
+test('a link shows its tags with their parents, each parent only once', () => {
+  const tags = tagMap({ tag: 'p' }, { tag: 'x', parent: 'p' }, { tag: 'y', parent: 'x' }, { tag: 'other' });
+  assert.deepEqual(getLinkPaths(link('1', 'other', 'p', 'x', 'y'), tags), [['other'], ['p', 'x', 'y']]);
+  assert.deepEqual(getLinkPaths(link('2', 'p'), tags), [['p']]);
 });
 
 test('resolves a selection typed into the URL', () => {

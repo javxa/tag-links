@@ -68,6 +68,7 @@ The image build runs the checks and tests too. Without a recent Node, run them i
 - 0014 Selected tags live in the URL path
 - 0015 Show links instead of tags once filtering stops paying off
 - 0016 Svelte and TypeScript, built with Vite
+- 0017 The link list shows tags with their parents
 
 ## Open questions / ideas
 - Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today

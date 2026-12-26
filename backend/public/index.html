@@ -165,25 +165,27 @@ const stage=$('stage'),svg=$('lines'),center=$('center');
 function filtered(){return S.links.filter(l=>S.sel.every(t=>l.tags.includes(t)))}
 // a tag with a parent only shows once that parent is selected
 const shown=(t,sel=S.sel)=>!S.parents.has(t)||sel.includes(S.parents.get(t));
-// [tag, link count, the link if it's the only one], most used first.
-// Tags on every remaining link are left out: they don't narrow anything
-// (except a parent of tags still hidden, and a single remaining link still gets its bubble)
-function ringTags(fl){
+// The map's bubbles: [tag, link count, the link if it opens one, that link's name], most used first.
+// Tags on every remaining link are left out: they don't narrow anything (except a parent of tags still hidden).
+// With at least as many narrowing tags as links, filtering is pointless: each link gets a bubble instead.
+function ring(fl){
   const m=new Map(),only=new Map(),opens=new Set(fl.flatMap(l=>l.tags.map(t=>S.parents.get(t))));
   for(const l of fl)for(const t of l.tags)if(!S.sel.includes(t)&&shown(t))m.set(t,[t,(m.get(t)?.[1]||0)+1,l]);
-  const q=S.q.trim().toLowerCase();
-  const rows=[...m.values()].map(([t,n,l])=>[t,n,n===1&&/^https?:/i.test(l.url)?l:null]).filter(([t,n])=>(n<fl.length||n===1||opens.has(t))&&(!q||t.toLowerCase().includes(q))).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  const q=S.q.trim().toLowerCase(),n=t=>m.get(t)?.[1],narrows=t=>n(t)<fl.length;
+  // a link's name: its narrowing tags, rarest first; its title if it has none or another link has the same ones
+  const tagsOf=l=>l.tags.filter(narrows).sort((a,b)=>n(a)-n(b)||a.localeCompare(b)).join(' + ');
+  const name=l=>{const s=tagsOf(l);return s&&fl.every(x=>x===l||tagsOf(x)!==s)?s:l.title};
+  if(fl.length===1||[...m.keys()].filter(narrows).length>=fl.length)
+    // an icon replaces the name only if its tag is on no other link
+    return fl.map(l=>[l.tags.find(t=>narrows(t)&&n(t)===1&&S.icons.has(t)),1,l,name(l)]).filter(x=>!q||x[3].toLowerCase().includes(q)).sort((a,b)=>a[3].localeCompare(b[3]));
+  const rows=[...m.values()].map(([t,n,l])=>[t,n,n===1?l:null]).filter(([t])=>(narrows(t)||opens.has(t))&&(!q||t.toLowerCase().includes(q))).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   // several tags can lead to the same single link: keep one bubble for it, preferably one with an icon
   for(const x of rows)if(x[2]){const o=only.get(x[2]);if(!o||!S.icons.has(o[0])&&S.icons.has(x[0]))only.set(x[2],x)}
-  return rows.filter(x=>!x[2]||only.get(x[2])===x);
+  return rows.filter(x=>!x[2]||only.get(x[2])===x).map(x=>x[2]?[...x,name(x[2])]:x);
 }
-// a link's name in the map: its visible tags that aren't selected or on every remaining link, rarest first; else its title
-function linkName(l,fl){
-  const n=t=>fl.filter(x=>x.tags.includes(t)).length;
-  return l.tags.filter(t=>!S.sel.includes(t)&&shown(t)&&n(t)<fl.length).sort((a,b)=>n(a)-n(b)||a.localeCompare(b)).join(' + ')||l.title;
-}
-function slots(){
-  const c=W/2,d=Math.max(54,Math.min(92,W*.13)),cd=Math.max(96,Math.min(200,W*.3)),out=[];
+// big: roomier circles, for link names
+function slots(big){
+  const c=W/2,d=big?W*.21:Math.max(54,Math.min(92,W*.13)),cd=Math.max(96,Math.min(200,W*.3)),out=[];
   let r=cd/2+d/2+14,k=0;
   while(r+d/2<=c+1){
     const cap=Math.floor(2*Math.PI*r/(d+10)),off=k%2?Math.PI/cap:0;
@@ -217,7 +219,7 @@ function minis(skip){
 }
 
 function render(){
-  const fl=filtered(),tags=ringTags(fl),L=slots();
+  const fl=filtered(),tags=ring(fl),big=slots(true),L=tags.every(x=>x[2])&&tags.length<=big.total?big:slots();
   // centre
   center.style.cssText=`left:50%;top:50%;width:${L.cd}px;height:${L.cd}px`;
   center.classList.toggle('sel',!!S.sel.length);minis();
@@ -230,7 +232,7 @@ function render(){
   let show=tags,more=0;
   if(tags.length>L.total){show=tags.slice(0,L.total-1);more=tags.length-show.length}
   const max=Math.max(1,...show.map(x=>x[1]));
-  const items=show.map(([t,n,link])=>({t,n,link}));
+  const items=show.map(([t,n,link,name])=>({t,n,link,name}));
   if(more)items.push({more});
   const pos=[];let i=0;
   for(const ring of L.rings){
@@ -243,10 +245,11 @@ function render(){
     const [x,y]=pos[k],b=document.createElement(it.link?'a':'button');
     if(!it.link)b.type='button';b.className='b out'+(it.more?' more':'');
     b.style.cssText=`left:50%;top:50%;width:${L.d}px;height:${L.d}px`;
-    if(it.more){b.innerHTML=`<span class="t">+${more}</span><span class="n">type to filter</span>`;b.onclick=()=>$('tf').focus();b.setAttribute('aria-label',`${more} more tags, use the filter`)}
+    if(it.more){b.innerHTML=`<span class="t">+${more}</span><span class="n">type to filter</span>`;b.onclick=()=>$('tf').focus();b.setAttribute('aria-label',`${more} more, use the filter`)}
     else if(it.link){
-      paint(b,fl.length>1&&it.t,Math.round(10+40*it.n/max),'↗',linkName(it.link,fl));
-      b.style.setProperty('--rows',L.d<80?2:3);
+      paint(b,it.t,Math.round(10+40*it.n/max),'↗',it.name);
+      const fs=it.name.length>20&&L.d<120?11:13;b.style.fontSize=fs+'px';
+      b.style.setProperty('--rows',Math.floor(L.d*.75/fs/1.15));
       b.href=it.link.url;b.target='_blank';b.rel='noopener noreferrer';
       const tg=it.link.tags.filter(t=>shown(t)).join(', ');
       b.title=`${it.link.title} · ${tg}`;b.setAttribute('aria-label',`Open ${it.link.title}, tagged ${tg}`);
@@ -262,7 +265,7 @@ function render(){
     lines+=`<line x1="${L.c}" y1="${L.c}" x2="${x}" y2="${y}"/>`;
   });
   svg.setAttribute('viewBox',`0 0 ${W} ${W}`);svg.innerHTML=lines;
-  $('hint').textContent=!S.ready?'':S.links.length===0?'No links yet: scroll down and add one to start the map.':tags.length===0?(S.q?'No tags match the filter.':'No further tags to narrow by. The links below are the end of this branch.'):S.sel.length?'Click the centre or press Esc to go back. Scroll down for the links.':'Click a tag to zoom in, or press / to filter. Scroll down for links and tags.';
+  $('hint').textContent=!S.ready?'':S.links.length===0?'No links yet: scroll down and add one to start the map.':tags.length===0?(S.q?'Nothing matches the filter.':'No further tags to narrow by. The links below are the end of this branch.'):S.sel.length?'Click the centre or press Esc to go back. Scroll down for the links.':'Click a tag to zoom in, or press / to filter. Scroll down for links and tags.';
   crumbs();list(fl);
 }
 

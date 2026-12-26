@@ -1,6 +1,6 @@
 # 0012. A tag with one link left opens that link
 
-- Status: accepted
+- Status: accepted (extended by 0015)
 - Date: 2026-12-22
 
 ## Context

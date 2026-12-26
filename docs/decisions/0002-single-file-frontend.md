@@ -1,6 +1,6 @@
 # 0002. Single-file vanilla frontend, no build step
 
-- Status: accepted
+- Status: Superseded by 0016
 - Date: 2026-12-21
 
 ## Context

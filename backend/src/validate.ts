@@ -2,11 +2,14 @@
 
 export class ValidationError extends Error {}
 
+export type LinkInput = { title: string; url: string; tags: string[] };
+export type TagInput = { name: string; icon: string | null; parent: string | null };
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const isUuid = (s) => typeof s === 'string' && UUID_RE.test(s);
+export const isUuid = (s: string) => UUID_RE.test(s);
 
-export function normTags(input) {
+export function normTags(input: unknown): string[] {
   const list = Array.isArray(input) ? input : String(input ?? '').split(',');
   const tags = list
     .map((t) => String(t).trim().toLowerCase().replace(/\s+/g, '-'))
@@ -18,7 +21,7 @@ export function normTags(input) {
 }
 
 // A tag's display name when renaming: like normTags but keeps its case (the DB key is lower(name)).
-export function normTagName(input) {
+export function normTagName(input: unknown): string {
   const name = String(input ?? '').trim().replace(/\s+/g, '-');
   if (!name) throw new ValidationError('Tag name is required');
   if (name.includes(',')) throw new ValidationError('Tag names cannot contain commas');
@@ -26,11 +29,11 @@ export function normTagName(input) {
   return name;
 }
 
-export function normUrl(input) {
+export function normUrl(input: unknown): string {
   let url = String(input ?? '').trim();
   if (!url) throw new ValidationError('URL is required');
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = 'https://' + url;
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
@@ -43,7 +46,7 @@ export function normUrl(input) {
   return url;
 }
 
-export function parseLink(body) {
+export function parseLink(body: any): LinkInput {
   const title = String(body?.title ?? '').trim();
   if (!title) throw new ValidationError('Title is required');
   if (title.length > 500) throw new ValidationError('Title is too long');
@@ -51,7 +54,7 @@ export function parseLink(body) {
 }
 
 // A tag's name, icon URL and parent tag name; an empty or missing icon or parent becomes null.
-export function parseTag(body) {
-  const opt = (v, norm) => (String(v ?? '').trim() ? norm(v) : null);
+export function parseTag(body: any): TagInput {
+  const opt = (v: unknown, norm: (v: unknown) => string) => (String(v ?? '').trim() ? norm(v) : null);
   return { name: normTagName(body?.name), icon: opt(body?.icon, normUrl), parent: opt(body?.parent, normTagName) };
 }

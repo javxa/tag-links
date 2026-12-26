@@ -10,7 +10,7 @@ pool.on('error', (err) => {
 });
 
 // Run fn(client) inside a transaction.
-export async function tx(fn) {
+export async function tx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

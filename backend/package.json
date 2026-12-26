@@ -2,18 +2,25 @@
   "name": "tag-links-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Tag-based link map: REST API over Postgres, serves the mind-map frontend",
+  "description": "Tag-based link map: REST API over Postgres, serves the built frontend",
   "type": "module",
-  "main": "src/server.js",
+  "main": "src/server.ts",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "start": "node src/server.ts",
+    "dev": "node --watch src/server.ts",
+    "check": "tsc"
   },
   "dependencies": {
     "express": "^5.1.0",
     "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.0.0",
+    "typescript": "^6.0.0"
   }
 }

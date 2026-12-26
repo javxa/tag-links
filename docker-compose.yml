@@ -35,7 +35,7 @@ services:
         condition: service_healthy
 
   backend:
-    build: ./backend
+    build: .
     restart: unless-stopped
     environment:
       PORT: "3000"

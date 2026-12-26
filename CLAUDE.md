@@ -11,17 +11,21 @@ Single user, runs locally via docker compose.
 The owner wants to write and maintain as little code as possible.
 - Prefer configuration, SQL and platform features over new code.
 - No new dependencies, frameworks, build steps or ORMs unless a decision record justifies it.
-- Keep the frontend a single `backend/public/index.html` (vanilla JS/CSS).
+- Write readable code: descriptive names, small functions and components, formatted with Prettier.
 - Before adding a feature, consider whether a small change to existing code does it.
 
 ## Layout
 - `docker-compose.yml`: postgres → flyway (one-shot migrate) → backend
 - `restart.sh`: rebuild + restart with Docker or Podman, waits for health; the `restart` skill in `.claude/skills/` runs it
 - `db/migrations/`: Flyway SQL, `V<n>__<description>.sql`. Never edit an applied migration; add a new one.
-- `backend/src/server.js`: Express 5 REST API + static files
-- `backend/src/db.js`: pg pool and `tx()` transaction helper
-- `backend/src/validate.js`: all input normalisation (tags lower-cased, spaces→`-`; http/https URLs only)
-- `backend/public/index.html`: the whole UI
+- `Dockerfile`: checks and builds the frontend, checks the backend, puts both in one image
+- `backend/src/server.ts`: Express 5 REST API + static files. Node runs the TypeScript directly (no build)
+- `backend/src/db.ts`: pg pool and `tx()` transaction helper
+- `backend/src/validate.ts`: all input normalisation (tags lower-cased, spaces→`-`; http/https URLs only)
+- `frontend/src/`: the UI, Svelte 5 + TypeScript, built by Vite
+  - `map.ts`: which bubbles the map shows and where (pure functions, tests in `map.test.ts`)
+  - `state.svelte.ts`: shared state, loading, and `change()` for every write; `api.ts`: the REST calls
+  - `TagMap.svelte`: map, breadcrumb, filter box and keyboard; `LinkList`, `LinkForm`, `ImportExport`, `TagList`, `TagRow`: the lists
 - `docs/decisions/`: decision records (ADRs)
 
 ## Run
@@ -29,12 +33,16 @@ The owner wants to write and maintain as little code as possible.
 Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has Podman, their Windows PC at home has Docker).
 `restart.sh` picks the right one; for other commands check `command -v docker` and otherwise use `podman compose`.
 
+## Check
+Per folder, with Node 22.18+: `npm run check` (types) in both, `npm test` and `npm run format` in `frontend/`.
+The image build runs the checks and tests too. Without a recent Node, run them in a `node:22-alpine` container.
+
 ## Data model
 - `links(id uuid, title, url, created_at, updated_at)`
 - `tags(id bigint, name, key, icon_url, parent_id)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`. `icon_url` (nullable, http/https) replaces the tag's circle in the map with that image. `parent_id` (nullable) puts a tag under another: the UI hides it until the parent is selected.
 - `link_tags(link_id, tag_id)` join table. View `link_tags_all` adds the ancestors of each link's tags; use it for filtering and counting.
 - View `links_v` = links + `tags` (array of names) + `all_tags` (with ancestors); function `set_link_tags(link_id, names[])` writes a link's tags.
-"Has all of these tags" = `HAS_ALL` in `server.js` (match on `key`, `HAVING count(*) = cardinality($1)`).
+"Has all of these tags" = `HAS_ALL` in `server.ts` (match on `key`, `HAVING count(*) = cardinality($1)`).
 
 ## Working agreements for Claude
 - Every structural or non-obvious choice gets a new file in `docs/decisions/` (copy `0000-template.md`, next number).
@@ -45,7 +53,7 @@ Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has
 
 ## Decision index
 - 0001 Tags as a Postgres text[] column, not a join table (superseded by 0007)
-- 0002 Single-file vanilla frontend, no build step
+- 0002 Single-file vanilla frontend, no build step (superseded by 0016)
 - 0003 Flyway runs as a one-shot compose service
 - 0004 Express 5 + pg, no ORM
 - 0005 No authentication; ports bound to localhost
@@ -59,6 +67,7 @@ Prefer Docker; use Podman where Docker isn't installed (the owner's work Mac has
 - 0013 Parent tags hide their children, and links inherit them
 - 0014 Selected tags live in the URL path
 - 0015 Show links instead of tags once filtering stops paying off
+- 0016 Svelte and TypeScript, built with Vite
 
 ## Open questions / ideas
 - Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today

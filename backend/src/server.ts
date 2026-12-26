@@ -1,12 +1,15 @@
 import express from 'express';
+import type { ErrorRequestHandler } from 'express';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { pool, tx } from './db.js';
-import { ValidationError, isUuid, normTags, parseLink, parseTag } from './validate.js';
+import type { PoolClient } from 'pg';
+import { pool, tx } from './db.ts';
+import { ValidationError, isUuid, normTags, parseLink, parseTag } from './validate.ts';
+import type { LinkInput } from './validate.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// The built frontend, copied here by the Dockerfile.
+const publicDir = path.join(import.meta.dirname, '..', 'public');
 
 app.use(express.json({ limit: '2mb' }));
 
@@ -17,7 +20,7 @@ const HAS_ALL = `SELECT lt.link_id FROM link_tags_all lt JOIN tags t ON t.id = l
                   WHERE t.key = ANY($1) GROUP BY lt.link_id HAVING count(*) = cardinality($1)`;
 
 // Insert (no id) or update a link and its tags with client c; returns the id, or undefined if not found.
-async function writeLink(c, l, id) {
+async function writeLink(c: PoolClient, l: LinkInput, id?: string): Promise<string | undefined> {
   const { rows } = id
     ? await c.query('UPDATE links SET title = $2, url = $3, updated_at = now() WHERE id = $1 RETURNING id', [id, l.title, l.url])
     : await c.query('INSERT INTO links (title, url) VALUES ($1, $2) RETURNING id', [l.title, l.url]);
@@ -27,14 +30,14 @@ async function writeLink(c, l, id) {
 }
 
 // Same, in its own transaction; returns the saved row.
-const saveLink = (l, id) =>
+const saveLink = (l: LinkInput, id?: string) =>
   tx(async (c) => {
     const savedId = await writeLink(c, l, id);
     return savedId && (await c.query(`SELECT ${COLS} FROM links_v WHERE id = $1`, [savedId])).rows[0];
   });
 
 // Put a tag under a parent (null = none), creating the parent if it doesn't exist yet.
-async function setParent(c, name, parent) {
+async function setParent(c: PoolClient, name: string, parent: string | null) {
   if (parent) await c.query('INSERT INTO tags (name) VALUES ($1) ON CONFLICT (key) DO NOTHING', [parent]);
   await c.query('UPDATE tags SET parent_id = (SELECT id FROM tags WHERE key = lower($2)) WHERE key = lower($1)', [name, parent]);
 }
@@ -100,12 +103,12 @@ app.post('/api/links/import', async (req, res) => {
   const { links, tags = [] } = req.body ?? {};
   if (!Array.isArray(links) || !Array.isArray(tags)) throw new ValidationError('Expected { "links": [...], "tags": [...] }');
   if (links.length > 5000 || tags.length > 5000) throw new ValidationError('At most 5000 links and 5000 tags per import');
-  const parseAll = (items, what, parse) =>
+  const parseAll = <T>(items: unknown[], what: string, parse: (item: unknown) => T) =>
     items.map((b, i) => {
       try {
         return parse(b);
       } catch (e) {
-        throw new ValidationError(`${what} ${i + 1}: ${e.message}`);
+        throw new ValidationError(`${what} ${i + 1}: ${(e as Error).message}`);
       }
     });
   const newTags = parseAll(tags, 'Tag', parseTag);
@@ -153,7 +156,7 @@ app.put('/api/tags/:key', async (req, res) => {
     if (!found) return res.status(404).json({ error: 'Not found' });
     res.json({ tag: name, icon, parent });
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: `A tag named "${name}" already exists` });
+    if ((e as { code?: string }).code === '23505') return res.status(409).json({ error: `A tag named "${name}" already exists` });
     throw e;
   }
 });
@@ -164,13 +167,14 @@ app.use(express.static(publicDir));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
-app.use((err, _req, res, _next) => {
+const onError: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
   if (err?.code === 'TL001') return res.status(400).json({ error: err.message }); // parent loop, see V4
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
   console.error(err);
   res.status(500).json({ error: 'Internal server error' });
-});
+};
+app.use(onError);
 
 const server = app.listen(PORT, () => console.log(`tag-links listening on :${PORT}`));
 

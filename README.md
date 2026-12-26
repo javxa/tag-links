@@ -9,8 +9,8 @@ narrow down, then click the centre (or press Esc) to go back. The selection is k
 
 | Part      | What                                                              |
 |-----------|-------------------------------------------------------------------|
-| Frontend  | Single `index.html` (vanilla JS/CSS), served by the backend       |
-| Backend   | Node 22 + Express 5 + `pg`                                        |
+| Frontend  | Svelte 5 + TypeScript, built by Vite and served by the backend    |
+| Backend   | Node 22 + TypeScript + Express 5 + `pg`                           |
 | Database  | Postgres 17: `links`, `tags`, `link_tags`                         |
 | Migrations| Flyway 11, runs once on `up` and exits before the backend starts  |
 
@@ -19,15 +19,17 @@ narrow down, then click the centre (or press Esc) to go back. The selection is k
 ├── docker-compose.yml
 ├── restart.sh              # rebuild + restart, Docker or Podman
 ├── .env.example
+├── Dockerfile              # checks and builds frontend + backend into one image
 ├── db/migrations/          # Flyway SQL migrations (V1__..., V2__..., ...)
-└── backend/
-    ├── Dockerfile
-    ├── package.json
-    ├── public/index.html   # the mind-map UI
-    └── src/
-        ├── server.js       # REST API + static files
-        ├── db.js           # pg pool
-        └── validate.js     # input normalisation
+├── frontend/src/
+│   ├── map.ts              # which bubbles the map shows and where (tests in map.test.ts)
+│   ├── state.svelte.ts     # shared state
+│   ├── api.ts              # REST calls
+│   └── *.svelte            # App, TagMap, LinkList, LinkForm, TagList, TagRow, ImportExport
+└── backend/src/
+    ├── server.ts           # REST API + static files
+    ├── db.ts               # pg pool
+    └── validate.ts         # input normalisation
 ```
 
 ## Run it
@@ -47,13 +49,25 @@ Postgres is published on `127.0.0.1:5432` for psql or a GUI client
 (`psql postgres://taglinks:taglinks@localhost:5432/taglinks`). Both ports bind to
 localhost only.
 
-### Run the backend outside Docker (for development)
+### Development
+
+Needs Node 22.18 or later. With the app running (`./restart.sh`), this serves the UI on
+http://localhost:5173 with live reload, against the running backend:
 
 ```sh
-docker compose up -d db flyway
-cd backend && npm install
-DATABASE_URL=postgres://taglinks:taglinks@localhost:5432/taglinks npm run dev
+cd frontend && npm install && npm run dev
 ```
+
+To run the backend outside Docker as well, on port 3001:
+
+```sh
+cd backend && npm install
+PORT=3001 DATABASE_URL=postgres://taglinks:taglinks@localhost:5432/taglinks npm run dev
+```
+
+and start the UI with `API_URL=http://localhost:3001 npm run dev`.
+
+`npm run check` checks the types in either folder. `frontend/` also has `npm test` and `npm run format`.
 
 ## Database migrations
 

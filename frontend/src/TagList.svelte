@@ -9,9 +9,9 @@
 
 <div class="head"><h2>Tags ({app.tags.length})</h2></div>
 <p>
-  Rename a tag, or give it an icon by pasting an image URL. A tag with an icon shows just the image in the
-  map. A tag with a parent stays hidden until the parent is selected, and its links count as tagged with the
-  parent too. Press / to filter this list and the map.
+  Rename a tag, or give it an icon: paste an image or its URL, or upload a file. A tag with an icon shows just
+  the image in the map. A tag with a parent stays hidden until the parent is selected, and its links count as
+  tagged with the parent too. Press / to filter this list and the map.
 </p>
 <ul>
   {#each shown as tag (tag.tag)}

@@ -1,6 +1,6 @@
 # 0008. Tag rename and icon URL, edited in a Tags tab
 
-- Status: accepted
+- Status: accepted (icons can also be uploaded images since 0018)
 - Date: 2026-12-21
 
 ## Context

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { updateTag } from './api.ts';
+  import { isUploaded, readIcon } from './icon.ts';
   import type { Tag } from './map.ts';
-  import { app, plural } from './state.svelte.ts';
+  import { app, errorText, plural } from './state.svelte.ts';
 
   const NEW_PARENT = ',new'; // can't be a real tag, names have no commas
 
@@ -12,6 +13,10 @@
   let name = $derived(tag.tag);
   let icon = $derived(tag.icon ?? '');
   let parent = $derived(tag.parent ?? '');
+
+  // Shows an uploaded or removed image right away, but a typed URL only once it's saved.
+  const preview = $derived(icon && !isUploaded(icon) ? tag.icon : icon);
+  let fileInput: HTMLInputElement;
 
   const parentOptions = $derived.by(() => {
     const names = app.tags.map((t) => t.tag).filter((other) => other !== tag.tag);
@@ -26,6 +31,24 @@
         : select.value;
     await tick();
     select.value = parent;
+  }
+
+  async function useImage(file?: File) {
+    if (!file) return;
+    try {
+      icon = await readIcon(file);
+      app.message = `Image added to ${tag.tag}. Press Save to keep it.`;
+    } catch (e) {
+      app.message = `Couldn’t use the image: ${errorText(e)}`;
+    }
+  }
+
+  /** Take a pasted image, wherever in the row the focus is. Text (Office adds a picture of it) pastes as usual. */
+  function paste(e: ClipboardEvent) {
+    const file = e.clipboardData?.files[0];
+    if (!file?.type.startsWith('image/') || e.clipboardData?.getData('text/plain')) return;
+    e.preventDefault();
+    useImage(file);
   }
 
   function save(e: SubmitEvent) {
@@ -43,21 +66,35 @@
   }
 </script>
 
-<form onsubmit={save}>
+<form onsubmit={save} onpaste={paste}>
   <span
-    class={['icon', { image: tag.icon }]}
+    class={['icon', { image: preview }]}
     title={plural(tag.count, 'link')}
-    style:background-image={tag.icon ? `url(${JSON.stringify(tag.icon)})` : null}
+    style:background-image={preview ? `url(${JSON.stringify(preview)})` : null}
   >
-    {tag.icon ? '' : tag.count}
+    {preview ? '' : tag.count}
   </span>
   <input aria-label="Name of tag {tag.tag}" required maxlength="64" bind:value={name} />
-  <input
-    class="second"
-    aria-label="Icon URL for {tag.tag}"
-    placeholder="Icon URL (optional)"
-    bind:value={icon}
-  />
+  <div class="second image-field">
+    {#if isUploaded(icon)}
+      <button class="btn" type="button" onclick={() => (icon = '')}>Remove image</button>
+    {:else}
+      <input aria-label="Icon for {tag.tag}" placeholder="Image or URL" bind:value={icon} />
+    {/if}
+    <button class="btn" type="button" onclick={() => fileInput.click()}>Upload</button>
+    <input
+      type="file"
+      accept="image/*"
+      hidden
+      aria-label="Icon image for {tag.tag}"
+      bind:this={fileInput}
+      onchange={async (e) => {
+        const input = e.currentTarget;
+        await useImage(input.files?.[0]);
+        input.value = ''; // so the same file can be chosen again
+      }}
+    />
+  </div>
   <select
     class="second"
     aria-label="Parent of {tag.tag}"
@@ -94,6 +131,13 @@
   }
   .btn {
     min-height: 40px;
+  }
+  .image-field {
+    display: flex;
+    gap: 8px;
+  }
+  .image-field > :first-child {
+    flex: 1;
   }
   .icon {
     width: 44px;

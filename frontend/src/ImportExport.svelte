@@ -43,7 +43,7 @@
 
 <details>
   <summary>Import and export</summary>
-  <p>JSON with your links, tags, tag icon URLs and parents. Importing adds to what’s already here.</p>
+  <p>JSON with your links, tags, tag icons and parents. Importing adds to what’s already here.</p>
   <textarea aria-label="JSON to import" placeholder={EXAMPLE} bind:value={json}></textarea>
   <div class="row">
     <button class="btn pri" type="button" onclick={importJson}>Import JSON</button>

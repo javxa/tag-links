@@ -93,13 +93,14 @@ will refuse to run.
 | PUT    | `/api/links/:id`         | Full replace, same body as POST                         |
 | DELETE | `/api/links/:id`         |                                                         |
 | POST   | `/api/links/import`      | `{ "links": [...], "tags": [{ "name", "icon", "parent" }] }` in one transaction; `tags` is optional |
-| GET    | `/api/tags`              | Tag counts, icon URLs and parents. `?tags=a,b` gives tags co-occurring with a+b |
-| PUT    | `/api/tags/:key`         | `{ "name", "icon", "parent" }`: rename a tag, set its icon URL and parent tag (empty or left out clears them). 409 if the name is taken, 400 if the parent makes a loop |
+| GET    | `/api/tags`              | Tag counts, icons and parents. `?tags=a,b` gives tags co-occurring with a+b |
+| PUT    | `/api/tags/:key`         | `{ "name", "icon", "parent" }`: rename a tag, set its icon and parent tag (empty or left out clears them). 409 if the name is taken, 400 if the parent makes a loop |
 
 Tags are lower-cased, trimmed, and spaces become `-`. Each tag is a row in `tags`, matched on
 its lower-cased `key`, so it can be renamed (case included) in one place: the Tags tab in the UI,
-`PUT /api/tags/go`, or `UPDATE tags SET name = 'Golang' WHERE key = 'go';`. A tag with an icon URL
-is drawn as that image in the map, without its name or count. URLs without a scheme get
+`PUT /api/tags/go`, or `UPDATE tags SET name = 'Golang' WHERE key = 'go';`. A tag with an icon
+is drawn as that image in the map, without its name or count. The icon is an image URL, or an image
+pasted or uploaded in the Tags tab (stored as a `data:` URL, at most 500 000 characters). Link URLs without a scheme get
 `https://`, and only `http(s)` URLs are accepted.
 
 A tag can have a parent, e.g. `nam-be` under `TSS`. It is then hidden in the map until the parent is

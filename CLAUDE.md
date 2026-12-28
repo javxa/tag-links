@@ -21,10 +21,11 @@ The owner wants to write and maintain as little code as possible.
 - `Dockerfile`: checks and builds the frontend, checks the backend, puts both in one image
 - `backend/src/server.ts`: Express 5 REST API + static files. Node runs the TypeScript directly (no build)
 - `backend/src/db.ts`: pg pool and `tx()` transaction helper
-- `backend/src/validate.ts`: all input normalisation (tags lower-cased, spaces→`-`; http/https URLs only)
+- `backend/src/validate.ts`: all input normalisation (tags lower-cased, spaces→`-`; http/https URLs only, tag icons may also be `data:` images)
 - `frontend/src/`: the UI, Svelte 5 + TypeScript, built by Vite
   - `map.ts`: which bubbles the map shows and where (pure functions, tests in `map.test.ts`)
   - `state.svelte.ts`: shared state, loading, and `change()` for every write; `api.ts`: the REST calls
+  - `icon.ts`: turns a pasted or uploaded image into a small `data:` URL
   - `TagMap.svelte`: map, breadcrumb, filter box and keyboard; `LinkList`, `LinkForm`, `ImportExport`, `TagList`, `TagRow`: the lists
 - `docs/decisions/`: decision records (ADRs)
 
@@ -39,7 +40,7 @@ The image build runs the checks and tests too. Without a recent Node, run them i
 
 ## Data model
 - `links(id uuid, title, url, created_at, updated_at)`
-- `tags(id bigint, name, key, icon_url, parent_id)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`. `icon_url` (nullable, http/https) replaces the tag's circle in the map with that image. `parent_id` (nullable) puts a tag under another: the UI hides it until the parent is selected.
+- `tags(id bigint, name, key, icon_url, parent_id)`: `key` is generated as `lower(name)` and unique; links point at `id`, so renaming = `UPDATE tags SET name`. `icon_url` (nullable, http/https or an uploaded image as a `data:` URL) replaces the tag's circle in the map with that image. `parent_id` (nullable) puts a tag under another: the UI hides it until the parent is selected.
 - `link_tags(link_id, tag_id)` join table. View `link_tags_all` adds the ancestors of each link's tags; use it for filtering and counting.
 - View `links_v` = links + `tags` (array of names) + `all_tags` (with ancestors); function `set_link_tags(link_id, names[])` writes a link's tags.
 "Has all of these tags" = `HAS_ALL` in `server.ts` (match on `key`, `HAVING count(*) = cardinality($1)`).
@@ -69,6 +70,7 @@ The image build runs the checks and tests too. Without a recent Node, run them i
 - 0015 Show links instead of tags once filtering stops paying off
 - 0016 Svelte and TypeScript, built with Vite
 - 0017 The link list shows tags with their parents
+- 0018 Uploaded tag icons are stored as data: URLs
 
 ## Open questions / ideas
 - Tag merging (repoint `link_tags`, delete the old tag); renaming onto an existing name returns 409 today

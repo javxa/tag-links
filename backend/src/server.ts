@@ -11,7 +11,8 @@ const PORT = Number(process.env.PORT || 3000);
 // The built frontend, copied here by the Dockerfile.
 const publicDir = path.join(import.meta.dirname, '..', 'public');
 
-app.use(express.json({ limit: '2mb' }));
+// Roomy, because an import can carry an uploaded image per tag.
+app.use(express.json({ limit: '50mb' }));
 
 const COLS = 'id, title, url, tags, all_tags AS "allTags", created_at AS "createdAt", updated_at AS "updatedAt"';
 
@@ -129,7 +130,7 @@ app.post('/api/links/import', async (req, res) => {
 
 // --- Tags -------------------------------------------------------------------
 
-// GET /api/tags          -> all tags in use, with counts, icon URLs and parents
+// GET /api/tags          -> all tags in use, with counts, icons and parents
 // GET /api/tags?tags=a,b -> tags co-occurring with the selection
 app.get('/api/tags', async (req, res) => {
   const sel = normTags(req.query.tags ?? '');
@@ -144,7 +145,7 @@ app.get('/api/tags', async (req, res) => {
   res.json(rows);
 });
 
-// PUT /api/tags/:key  body: { name, icon, parent }  -> rename a tag, set its icon URL and parent tag (empty clears them)
+// PUT /api/tags/:key  body: { name, icon, parent }  -> rename a tag, set its icon and parent tag (empty clears them)
 app.put('/api/tags/:key', async (req, res) => {
   const { name, icon, parent } = parseTag(req.body);
   try {

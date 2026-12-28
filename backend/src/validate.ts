@@ -46,6 +46,17 @@ export function normUrl(input: unknown): string {
   return url;
 }
 
+// A tag's icon: an image URL, or an uploaded image as a data: URL (the UI scales those down first).
+export function normIcon(input: unknown): string {
+  const icon = String(input ?? '').trim();
+  if (!/^data:/i.test(icon)) return normUrl(icon);
+  if (icon.length > 500_000) throw new ValidationError('Icon image is too large');
+  if (!/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i.test(icon)) {
+    throw new ValidationError('Icon must be a PNG, JPEG, WebP or GIF image');
+  }
+  return icon;
+}
+
 export function parseLink(body: any): LinkInput {
   const title = String(body?.title ?? '').trim();
   if (!title) throw new ValidationError('Title is required');
@@ -53,8 +64,8 @@ export function parseLink(body: any): LinkInput {
   return { title, url: normUrl(body?.url), tags: normTags(body?.tags) };
 }
 
-// A tag's name, icon URL and parent tag name; an empty or missing icon or parent becomes null.
+// A tag's name, icon and parent tag name; an empty or missing icon or parent becomes null.
 export function parseTag(body: any): TagInput {
   const opt = (v: unknown, norm: (v: unknown) => string) => (String(v ?? '').trim() ? norm(v) : null);
-  return { name: normTagName(body?.name), icon: opt(body?.icon, normUrl), parent: opt(body?.parent, normTagName) };
+  return { name: normTagName(body?.name), icon: opt(body?.icon, normIcon), parent: opt(body?.parent, normTagName) };
 }

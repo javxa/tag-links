@@ -12,6 +12,7 @@ narrow down, then click the centre (or press Esc) to go back. The selection is k
 | Frontend  | Svelte 5 + TypeScript, built by Vite and served by the backend    |
 | Backend   | Node 22 + TypeScript + Express 5 + `pg`                           |
 | Database  | Postgres 17: `links`, `tags`, `link_tags`                         |
+| Sign-in   | oauth2-proxy with Google, in front of the backend                 |
 | Migrations| Flyway 11, runs once on `up` and exits before the backend starts  |
 
 ```
@@ -35,12 +36,13 @@ narrow down, then click the centre (or press Esc) to go back. The selection is k
 ## Run it
 
 ```sh
-cp .env.example .env        # optional: change password/ports
+cp .env.example .env        # then fill it in, see Sign-in below
 ./restart.sh
 open http://localhost:3000
 ```
 
-Start-up order: `db` (waits until healthy), then `flyway migrate` (exits 0), then `backend`.
+Start-up order: `db` (waits until healthy), then `flyway migrate` (exits 0), then `backend`
+and `oauth2-proxy`.
 Docker is the preferred runtime. Where Docker isn't installed, use Podman: swap `docker compose`
 for `podman compose` in every command here. `./restart.sh` picks the right one, rebuilds, restarts
 and waits until the app answers; run it after any change (in Git Bash on Windows). Your data is kept.
@@ -52,7 +54,8 @@ localhost only.
 ### Development
 
 Needs Node 22.18 or later. With the app running (`./restart.sh`), this serves the UI on
-http://localhost:5173 with live reload, against the running backend:
+http://localhost:5173 with live reload, against the running backend. Sign in on http://localhost:3000 first; the
+cookie works for both:
 
 ```sh
 cd frontend && npm install && npm run dev
@@ -65,7 +68,8 @@ cd backend && npm install
 PORT=3001 DATABASE_URL=postgres://taglinks:taglinks@localhost:5432/taglinks npm run dev
 ```
 
-and start the UI with `API_URL=http://localhost:3001 npm run dev`.
+and start the UI with `API_URL=http://localhost:3001 API_USER=you@gmail.com npm run dev`. There is no login
+then: `API_USER` is whose links you see.
 
 `npm run check` checks the types in either folder. `frontend/` also has `npm test` and `npm run format`.
 
@@ -87,6 +91,7 @@ will refuse to run.
 | Method | Path                     | Notes                                                   |
 |--------|--------------------------|---------------------------------------------------------|
 | GET    | `/api/health`            | DB connectivity check                                   |
+| GET    | `/api/me`                | The signed-in user: `{ "email" }`                        |
 | GET    | `/api/links`             | All links. `?tags=a,b` returns links having ALL tags     |
 | GET    | `/api/links/:id`         |                                                         |
 | POST   | `/api/links`             | `{ "title", "url", "tags": ["a","b"] }` (or `"a, b"`)  |
@@ -98,7 +103,7 @@ will refuse to run.
 
 Tags are lower-cased, trimmed, and spaces become `-`. Each tag is a row in `tags`, matched on
 its lower-cased `key`, so it can be renamed (case included) in one place: the Tags tab in the UI,
-`PUT /api/tags/go`, or `UPDATE tags SET name = 'Golang' WHERE key = 'go';`. A tag with an icon
+`PUT /api/tags/go`, or `UPDATE tags SET name = 'Golang' WHERE key = 'go' AND owner = 'you@gmail.com';`. A tag with an icon
 is drawn as that image in the map, without its name or count. The icon is an image URL, or an image
 pasted or uploaded in the Tags tab (stored as a `data:` URL, at most 500 000 characters). Link URLs without a scheme get
 `https://`, and only `http(s)` URLs are accepted.
@@ -107,9 +112,14 @@ A tag can have a parent, e.g. `nam-be` under `TSS`. It is then hidden in the map
 selected, and its links count as tagged with the parent too (`allTags` in the API; `tags` has only
 the link's own).
 
+Everything except `/api/health` needs a login and only touches the user's own links and tags. To call the API
+from a terminal, go around the login from inside the container and say who you are:
+
 ```sh
-curl -X POST localhost:3000/api/links -H 'content-type: application/json' \
-  -d '{"title":"Payments repo","url":"https://github.com/acme/payments","tags":["payments","github"]}'
+docker compose exec backend wget -qO- --header 'x-forwarded-email: you@gmail.com' \
+  --header 'content-type: application/json' \
+  --post-data '{"title":"Payments repo","url":"https://github.com/acme/payments","tags":["payments","github"]}' \
+  localhost:3000/api/links
 ```
 
 ## Backup / restore
@@ -131,7 +141,20 @@ The UI also has **Import and export**, which uses JSON (copy it out, paste it in
 Import only adds: links already in the database are added again, so restore into an empty one.
 Tags that already exist keep their name, and get the file's icon and parent if it has them.
 
-## No authentication
+## Sign-in
 
-The app has no login. It is meant to run on your own machine (ports are bound to
-127.0.0.1). Put it behind a reverse proxy with auth before exposing it anywhere else.
+[oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) in front of the app handles the Google login and
+tells the backend who the user is. Any Google account can sign in, and each sees only its own links and tags.
+You stay signed in for 30 days.
+
+Set it up once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), create a project and an OAuth
+   client of type "Web application". Add `http://localhost:3000/oauth2/callback` as authorized redirect URI
+   (with your own `APP_PORT` if you changed it).
+2. Copy the client ID and secret to `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
+3. Set `COOKIE_SECRET` in `.env` to the output of `openssl rand -hex 16`.
+4. Set `OWNER_EMAIL` in `.env` to your Google address. Links from before there was a login become yours.
+
+It is meant to run on your own machine: ports are bound to 127.0.0.1 and the login cookie is allowed over http.
+See `docs/decisions/0019` for what to change before hosting it elsewhere.

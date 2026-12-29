@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getUser } from './api.ts';
   import ImportExport from './ImportExport.svelte';
   import LinkList from './LinkList.svelte';
   import TagMap from './TagMap.svelte';
@@ -56,6 +57,11 @@
       <TagList />
       <p class="status" role="status">{app.message}</p>
     </div>
+    {#await getUser() then { email }}
+      <p class="user">{email} · <a href="/oauth2/sign_out?rd=/">Sign out</a></p>
+    {:catch}
+      <!-- Loading the links fails for the same reason and says so. -->
+    {/await}
   </div>
 </main>
 
@@ -89,6 +95,14 @@
     border-radius: 20px;
     padding: 20px;
     border: 1px solid var(--line);
+  }
+  .user {
+    margin: 12px 20px 0;
+    font-size: 14px;
+    color: var(--mute);
+  }
+  .user a {
+    color: inherit;
   }
   .status {
     font-size: 14px;

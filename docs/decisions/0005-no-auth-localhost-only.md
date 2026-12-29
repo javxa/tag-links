@@ -1,6 +1,6 @@
 # 0005. No authentication; ports bound to localhost
 
-- Status: accepted
+- Status: superseded by 0019 (ports are still bound to localhost)
 - Date: 2026-12-21
 
 ## Context

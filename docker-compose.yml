@@ -28,25 +28,52 @@ services:
       FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:-taglinks}
       FLYWAY_LOCATIONS: filesystem:/flyway/sql
       FLYWAY_CONNECT_RETRIES: "10"
+      FLYWAY_PLACEHOLDERS_OWNER: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env, see .env.example}
     volumes:
       - ./db/migrations:/flyway/sql:ro
     depends_on:
       db:
         condition: service_healthy
 
+  # Not published: it trusts the user header, so requests must come through oauth2-proxy.
   backend:
     build: .
     restart: unless-stopped
     environment:
       PORT: "3000"
       DATABASE_URL: postgres://${POSTGRES_USER:-taglinks}:${POSTGRES_PASSWORD:-taglinks}@db:5432/${POSTGRES_DB:-taglinks}
-    ports:
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
       flyway:
         condition: service_completed_successfully
+
+  # Google sign-in in front of the app. Tells the backend who the user is in X-Forwarded-Email.
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    environment:
+      OAUTH2_PROXY_PROVIDER: google
+      OAUTH2_PROXY_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env, see .env.example}
+      OAUTH2_PROXY_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in .env, see .env.example}
+      OAUTH2_PROXY_COOKIE_SECRET: ${COOKIE_SECRET:?Set COOKIE_SECRET in .env, see .env.example}
+      OAUTH2_PROXY_REDIRECT_URL: http://localhost:${APP_PORT:-3000}/oauth2/callback
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_UPSTREAMS: http://backend:3000
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*" # any Google account, each sees only its own links
+      OAUTH2_PROXY_PROMPT: select_account
+      OAUTH2_PROXY_COOKIE_EXPIRE: 720h
+      OAUTH2_PROXY_COOKIE_SECURE: "false" # http on localhost
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_SKIP_AUTH_ROUTES: GET=^/api/health$$
+      # The sign-in page: just the name and a button
+      OAUTH2_PROXY_BANNER: Link map
+      OAUTH2_PROXY_CUSTOM_SIGN_IN_LOGO: "-"
+      OAUTH2_PROXY_FOOTER: "-"
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:4180"
+    depends_on:
+      - backend
 
 volumes:
   pgdata:

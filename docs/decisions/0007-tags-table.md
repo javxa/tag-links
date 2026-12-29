@@ -1,6 +1,6 @@
 # 0007. Tags in their own table, keyed by lower-cased name
 
-- Status: accepted
+- Status: accepted (tag names are unique per user since 0019)
 - Date: 2026-12-21
 - Supersedes: 0001
 
